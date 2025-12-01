@@ -564,9 +564,15 @@ class _BetterPlayerMaterialControlsState extends BetterPlayerControlsState<Bette
         _betterPlayerController,
         onDragStart: () {
           _hideTimer?.cancel();
+          if (widget.controlsConfiguration.progressDragStart != null) {
+            widget.controlsConfiguration.progressDragStart!();
+          }
         },
         onDragEnd: () {
           _startHideTimer();
+          if (widget.controlsConfiguration.progressDragEnd != null) {
+            widget.controlsConfiguration.progressDragEnd!();
+          }
         },
         onTapDown: () {
           cancelAndRestartTimer();
