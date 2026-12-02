@@ -1,3 +1,9 @@
+## 1.2.0
+
+* Migrated the Android module to AGP's Built-in Kotlin (AGP 9+) and removed
+  the Kotlin Gradle Plugin.
+* Raised the minimum SDK to Flutter 3.44 / Dart 3.12.
+
 ## 1.1.2
 
 * Fixed missing type annotation in method_channel_video_player.dart

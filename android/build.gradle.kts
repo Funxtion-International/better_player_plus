@@ -1,6 +1,5 @@
 plugins {
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
 }
 
 group = "uz.shs.better_player_plus"
@@ -17,8 +16,7 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath("com.android.tools.build:gradle:8.13.0")
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.20")
+        classpath("com.android.tools.build:gradle:9.3.1")
     }
 }
 
@@ -39,17 +37,15 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
+}
 
-    kotlin {
-        compilerOptions {
-            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
-        }
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
-
-    sourceSets["main"].java.srcDirs("src/main/kotlin")
 }
 
 dependencies {
@@ -69,7 +65,4 @@ dependencies {
 
     implementation("androidx.annotation:annotation:$annotationVersion")
     implementation("androidx.work:work-runtime:$workVersion")
-
-    //noinspection GradleDependency
-    implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.2.20")
 }
