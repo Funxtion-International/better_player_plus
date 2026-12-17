@@ -1,13 +1,15 @@
 import 'package:better_player_plus/better_player_plus.dart';
-import 'package:flutter/material.dart';
+import 'package:better_player_plus/src/enum/aspect_enum.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 ///Configuration of Better Player. Allows to setup general behavior of player.
 ///Master configuration which contains children that configure specific part
 ///of player.
 class BetterPlayerConfiguration {
-  const BetterPlayerConfiguration({
+  const new({
     this.aspectRatio,
+    this.aspectRatioIOS = AspectRatioTypeIOS.fill,
     this.autoPlay = false,
     this.startAt,
     this.looping = false,
@@ -62,6 +64,8 @@ class BetterPlayerConfiguration {
   /// Will fallback to fitting within the space allowed.
   final double? aspectRatio;
 
+  final AspectRatioTypeIOS? aspectRatioIOS;
+
   /// The placeholder is displayed underneath the Video before it is initialized
   /// or played.
   final Widget? placeholder;
@@ -99,7 +103,7 @@ class BetterPlayerConfiguration {
   final BetterPlayerRoutePageBuilder? routePageBuilder;
 
   /// Defines a event listener where video player events will be send
-  final Function(BetterPlayerEvent)? eventListener;
+  final void Function(BetterPlayerEvent)? eventListener;
 
   ///Defines subtitles configuration
   final BetterPlayerSubtitlesConfiguration subtitlesConfiguration;
@@ -116,7 +120,7 @@ class BetterPlayerConfiguration {
   final double rotation;
 
   ///Defines function which will react on player visibility changed
-  final Function(double visibilityFraction)? playerVisibilityChangedBehavior;
+  final void Function(double visibilityFraction)? playerVisibilityChangedBehavior;
 
   ///Defines translations used in player. If null, then default english translations
   ///will be used.
@@ -156,6 +160,7 @@ class BetterPlayerConfiguration {
 
   BetterPlayerConfiguration copyWith({
     double? aspectRatio,
+    AspectRatioTypeIOS? aspectRatioIOS,
     bool? autoPlay,
     Duration? startAt,
     bool? looping,
@@ -172,12 +177,12 @@ class BetterPlayerConfiguration {
     List<SystemUiOverlay>? systemOverlaysAfterFullScreen,
     List<DeviceOrientation>? deviceOrientationsAfterFullScreen,
     BetterPlayerRoutePageBuilder? routePageBuilder,
-    Function(BetterPlayerEvent)? eventListener,
+    void Function(BetterPlayerEvent)? eventListener,
     BetterPlayerSubtitlesConfiguration? subtitlesConfiguration,
     BetterPlayerControlsConfiguration? controlsConfiguration,
     BoxFit? fit,
     double? rotation,
-    Function(double visibilityFraction)? playerVisibilityChangedBehavior,
+    void Function(double visibilityFraction)? playerVisibilityChangedBehavior,
     List<BetterPlayerTranslations>? translations,
     bool? autoDetectFullscreenDeviceOrientation,
     bool? handleLifecycle,
@@ -214,5 +219,6 @@ class BetterPlayerConfiguration {
     autoDispose: autoDispose ?? this.autoDispose,
     expandToFill: expandToFill ?? this.expandToFill,
     useRootNavigator: useRootNavigator ?? this.useRootNavigator,
+    aspectRatioIOS: aspectRatioIOS ?? this.aspectRatioIOS,
   );
 }

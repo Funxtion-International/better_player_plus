@@ -4,7 +4,7 @@ import 'package:better_player_plus/src/hls/hls_parser/util.dart';
 
 /// Representation of a media format.
 class Format {
-  Format({
+  new({
     this.id,
     this.label,
     this.selectionFlags,
@@ -26,7 +26,7 @@ class Format {
     this.isDefault,
   }) : language = language?.toLowerCase();
 
-  factory Format.createVideoContainerFormat({
+  factory createVideoContainerFormat({
     String? id,
     String? label,
     String? containerMimeType,
@@ -91,7 +91,6 @@ class Format {
   ///DRM initialization data if the stream is protected, or null otherwise.
   final DrmInitData? drmInitData;
 
-  //todo ここ追加で検討
   /// For samples that contain subsamples, this is an offset that should be added to subsample timestamps.
   /// A value of {@link #OFFSET_SAMPLE_RELATIVE} indicates that subsample timestamps are relative to the timestamps of their parent samples.
   final int? subsampleOffsetUs;

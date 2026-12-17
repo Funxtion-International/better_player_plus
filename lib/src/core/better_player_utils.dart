@@ -1,8 +1,10 @@
 // Flutter imports:
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
-class BetterPlayerUtils {
+final class BetterPlayerUtils {
+  const new _();
+
   static String formatBitrate(int bitrate) {
     if (bitrate < 1000) {
       return '$bitrate bit/s';
@@ -57,6 +59,7 @@ class BetterPlayerUtils {
 
   static void log(String logMessage) {
     if (!kReleaseMode) {
+      // dart:developer log is not always captured in release; print is intentional here
       // ignore: avoid_print
       print(logMessage);
     }

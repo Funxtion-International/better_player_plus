@@ -1,3 +1,6 @@
+// Platform channel method signatures require dynamic parameter types
+// ignore_for_file: avoid_annotating_with_dynamic
+
 import 'dart:async';
 
 import 'package:better_player_plus/src/configuration/better_player_buffering_configuration.dart';
@@ -24,7 +27,7 @@ class MethodChannelVideoPlayer extends VideoPlayerPlatform {
     if (bufferingConfiguration == null) {
       response = await _channel.invokeMapMethod<String, dynamic>('create');
     } else {
-      final responseLinkedHashMap = await _channel.invokeMethod<Map?>('create', <String, dynamic>{
+      final responseLinkedHashMap = await _channel.invokeMethod<Map<Object?, dynamic>?>('create', <String, dynamic>{
         'minBufferMs': bufferingConfiguration.minBufferMs,
         'maxBufferMs': bufferingConfiguration.maxBufferMs,
         'bufferForPlaybackMs': bufferingConfiguration.bufferForPlaybackMs,
@@ -108,6 +111,10 @@ class MethodChannelVideoPlayer extends VideoPlayerPlatform {
       _channel.invokeMethod<void>('setLooping', <String, dynamic>{'textureId': textureId, 'looping': looping});
 
   @override
+  Future<void> setAspectRatio(int? textureId, String aspectRatio) =>
+      _channel.invokeMethod<void>('setAspectRatio', <String, dynamic>{'textureId': textureId, 'ratio': aspectRatio});
+
+  @override
   Future<void> play(int? textureId) => _channel.invokeMethod<void>('play', <String, dynamic>{'textureId': textureId});
 
   @override
@@ -143,13 +150,15 @@ class MethodChannelVideoPlayer extends VideoPlayerPlatform {
     final int milliseconds =
         await _channel.invokeMethod<int>('absolutePosition', <String, dynamic>{'textureId': textureId}) ?? 0;
 
-    if (milliseconds <= 0) return null;
+    if (milliseconds <= 0) {
+      return null;
+    }
 
     return DateTime.fromMillisecondsSinceEpoch(milliseconds);
   }
 
   @override
-  Future<void> enablePictureInPicture(int? textureId, double? top, double? left, double? width, double? height) async =>
+  Future<void> enablePictureInPicture(int? textureId, double? top, double? left, double? width, double? height) =>
       _channel.invokeMethod<void>('enablePictureInPicture', <String, dynamic>{
         'textureId': textureId,
         'top': top,
@@ -235,6 +244,7 @@ class MethodChannelVideoPlayer extends VideoPlayerPlatform {
               key: key,
               duration: Duration(milliseconds: map['duration'] as int),
               size: size,
+              rotationCorrection: map['rotationCorrection'] as int? ?? 0,
             );
           case 'completed':
             return VideoEvent(eventType: VideoEventType.completed, key: key);

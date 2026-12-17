@@ -1,20 +1,22 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:better_player_plus/better_player_plus.dart';
 import 'package:better_player_plus/src/configuration/better_player_controller_event.dart';
 import 'package:better_player_plus/src/core/better_player_utils.dart';
+import 'package:better_player_plus/src/enum/aspect_enum.dart';
 import 'package:better_player_plus/src/subtitles/better_player_subtitle.dart';
 import 'package:better_player_plus/src/subtitles/better_player_subtitles_factory.dart';
 import 'package:better_player_plus/src/video_player/video_player.dart';
 import 'package:better_player_plus/src/video_player/video_player_platform_interface.dart';
 import 'package:collection/collection.dart' show IterableExtension;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 ///Class used to control overall Better Player behavior. Main class to change
 ///state of Better Player.
 class BetterPlayerController {
-  BetterPlayerController(
+  new(
     this.betterPlayerConfiguration, {
     this.betterPlayerPlaylistConfiguration,
     BetterPlayerDataSource? betterPlayerDataSource,
@@ -41,7 +43,7 @@ class BetterPlayerController {
   final BetterPlayerPlaylistConfiguration? betterPlayerPlaylistConfiguration;
 
   ///List of event listeners, which listen to events.
-  final List<Function(BetterPlayerEvent)?> _eventListeners = [];
+  final List<void Function(BetterPlayerEvent)?> _eventListeners = [];
 
   ///List of files to delete once player disposes.
   final List<File> _tempFiles = [];
@@ -60,10 +62,10 @@ class BetterPlayerController {
   BetterPlayerControlsConfiguration get betterPlayerControlsConfiguration => _betterPlayerControlsConfiguration;
 
   ///Expose all active eventListeners
-  List<Function(BetterPlayerEvent)?> get eventListeners => _eventListeners.sublist(1);
+  List<void Function(BetterPlayerEvent)?> get eventListeners => _eventListeners.sublist(1);
 
   /// Defines a event listener where video player events will be send.
-  Function(BetterPlayerEvent)? get eventListener => betterPlayerConfiguration.eventListener;
+  void Function(BetterPlayerEvent)? get eventListener => betterPlayerConfiguration.eventListener;
 
   ///Flag used to store full screen mode state.
   bool _isFullScreen = false;
@@ -218,7 +220,7 @@ class BetterPlayerController {
   }
 
   ///Setup new data source in Better Player.
-  Future setupDataSource(BetterPlayerDataSource betterPlayerDataSource) async {
+  Future<void> setupDataSource(BetterPlayerDataSource betterPlayerDataSource) async {
     postEvent(
       BetterPlayerEvent(
         BetterPlayerEventType.setupDataSource,
@@ -249,16 +251,18 @@ class BetterPlayerController {
     }
 
     if (_isDataSourceAsms(betterPlayerDataSource)) {
-      _setupAsmsDataSource(betterPlayerDataSource).then((value) {
-        _setupSubtitles();
-      });
+      unawaited(
+        _setupAsmsDataSource(betterPlayerDataSource).then((value) {
+          _setupSubtitles();
+        }),
+      );
     } else {
       _setupSubtitles();
     }
 
     ///Process data source
     await _setupDataSource(betterPlayerDataSource);
-    setTrack(BetterPlayerAsmsTrack.defaultTrack());
+    await setTrack(BetterPlayerAsmsTrack.defaultTrack());
   }
 
   ///Configure subtitles based on subtitles source.
@@ -282,7 +286,7 @@ class BetterPlayerController {
   ///Configure HLS / DASH data source based on provided data source and configuration.
   ///This method configures tracks, subtitles and audio tracks from given
   ///master playlist.
-  Future _setupAsmsDataSource(BetterPlayerDataSource source) async {
+  Future<void> _setupAsmsDataSource(BetterPlayerDataSource source) async {
     final String? data = await BetterPlayerAsmsUtils.getDataFromUrl(betterPlayerDataSource!.url, _getHeaders());
     if (data != null) {
       final BetterPlayerAsmsDataHolder response = await BetterPlayerAsmsUtils.parse(data, betterPlayerDataSource!.url);
@@ -350,7 +354,7 @@ class BetterPlayerController {
   ///is multiplied by 5 to increase window of duration.
   ///Segments are also cached, so same segment won't load twice. Only one
   ///pack of segments can be load at given time.
-  Future _loadAsmsSubtitlesSegments(Duration position) async {
+  Future<void> _loadAsmsSubtitlesSegments(Duration position) async {
     try {
       if (_asmsSegmentsLoading) {
         return;
@@ -413,7 +417,7 @@ class BetterPlayerController {
   }
 
   ///Internal method which invokes videoPlayerController source setup.
-  Future _setupDataSource(BetterPlayerDataSource betterPlayerDataSource) async {
+  Future<void> _setupDataSource(BetterPlayerDataSource betterPlayerDataSource) async {
     switch (betterPlayerDataSource.type) {
       case BetterPlayerDataSourceType.network:
         await videoPlayerController?.setNetworkDataSource(
@@ -496,10 +500,13 @@ class BetterPlayerController {
 
   ///Initializes video based on configuration. Invoke actions which need to be
   ///run on player start.
-  Future _initializeVideo() async {
-    setLooping(betterPlayerConfiguration.looping);
-    _videoEventStreamSubscription?.cancel();
-    _videoEventStreamSubscription = null;
+  Future<void> _initializeVideo() async {
+    unawaited(setLooping(betterPlayerConfiguration.looping));
+    unawaited(updateAspectRatioIOS(betterPlayerConfiguration.aspectRatioIOS ?? AspectRatioTypeIOS.fill));
+    if (_videoEventStreamSubscription != null) {
+      unawaited(_videoEventStreamSubscription!.cancel());
+      _videoEventStreamSubscription = null;
+    }
 
     _videoEventStreamSubscription = videoPlayerController?.videoEventStreamController.stream.listen(_handleVideoEvent);
 
@@ -525,7 +532,7 @@ class BetterPlayerController {
 
     final startAt = betterPlayerConfiguration.startAt;
     if (startAt != null) {
-      seekTo(startAt);
+      await seekTo(startAt);
     }
   }
 
@@ -547,6 +554,13 @@ class BetterPlayerController {
   void exitFullScreen() {
     _isFullScreen = false;
     _postControllerEvent(BetterPlayerControllerEvent.hideFullscreen);
+  }
+
+  /// Coming back from FullScreen.
+  void backFromFullScreen() {
+    _isFullScreen = false;
+    _postControllerEvent(BetterPlayerControllerEvent.hideFullscreen);
+    _postEvent(BetterPlayerEvent(BetterPlayerEventType.hideFullscreen));
   }
 
   ///Enables/disables full screen mode based on current fullscreen state.
@@ -620,7 +634,8 @@ class BetterPlayerController {
     }
   }
 
-  ///Move player to specific position/moment of the video.
+  ///Move player forward to a specific position/moment of the video and emit
+  ///the [BetterPlayerEventType.skipForward] event.
   Future<void> skipForward(Duration moment) async {
     if (videoPlayerController == null) {
       throw StateError('The data source has not been initialized');
@@ -724,7 +739,7 @@ class BetterPlayerController {
 
   ///Send player event to all listeners.
   void _postEvent(BetterPlayerEvent betterPlayerEvent) {
-    for (final Function(BetterPlayerEvent)? eventListener in _eventListeners) {
+    for (final void Function(BetterPlayerEvent)? eventListener in _eventListeners) {
       if (eventListener != null) {
         eventListener(betterPlayerEvent);
       }
@@ -764,7 +779,7 @@ class BetterPlayerController {
     }
 
     if (_betterPlayerSubtitlesSource?.asmsIsSegmented ?? false) {
-      _loadAsmsSubtitlesSegments(currentVideoPlayerValue.position);
+      await _loadAsmsSubtitlesSegments(currentVideoPlayerValue.position);
     }
 
     final int now = DateTime.now().millisecondsSinceEpoch;
@@ -783,13 +798,13 @@ class BetterPlayerController {
   }
 
   ///Add event listener which listens to player events.
-  void addEventsListener(Function(BetterPlayerEvent) eventListener) {
+  void addEventsListener(void Function(BetterPlayerEvent) eventListener) {
     _eventListeners.add(eventListener);
   }
 
   ///Remove event listener. This method should be called once you're disposing
   ///Better Player.
-  void removeEventsListener(Function(BetterPlayerEvent) eventListener) {
+  void removeEventsListener(void Function(BetterPlayerEvent) eventListener) {
     _eventListeners.remove(eventListener);
   }
 
@@ -826,7 +841,7 @@ class BetterPlayerController {
         return;
       }
 
-      _nextVideoTimer = Timer.periodic(const Duration(milliseconds: 1000), (timer) async {
+      _nextVideoTimer = Timer.periodic(const Duration(milliseconds: 1000), (timer) {
         if (_nextVideoTime == 1) {
           timer.cancel();
           _nextVideoTimer = null;
@@ -857,10 +872,13 @@ class BetterPlayerController {
 
   ///Setup track parameters for currently played video. Can be only used for HLS or DASH
   ///data source.
-  void setTrack(BetterPlayerAsmsTrack track) {
+  Future<void> setTrack(BetterPlayerAsmsTrack track) async {
     if (videoPlayerController == null) {
       throw StateError('The data source has not been initialized');
     }
+
+    await videoPlayerController!.setTrackParameters(track.width, track.height, track.bitrate);
+    _betterPlayerAsmsTrack = track;
     _postEvent(
       BetterPlayerEvent(
         BetterPlayerEventType.changedTrack,
@@ -875,9 +893,7 @@ class BetterPlayerController {
         },
       ),
     );
-
-    videoPlayerController!.setTrackParameters(track.width, track.height, track.bitrate);
-    _betterPlayerAsmsTrack = track;
+    _postControllerEvent(BetterPlayerControllerEvent.changedTrack);
   }
 
   ///Check if player can be played/paused automatically
@@ -903,10 +919,10 @@ class BetterPlayerController {
       } else {
         if (visibilityFraction == 0) {
           _wasPlayingBeforePause ??= isPlaying();
-          pause();
+          await pause();
         } else {
           if ((_wasPlayingBeforePause ?? false) && !isPlaying()!) {
-            play();
+            await play();
           }
         }
       }
@@ -920,11 +936,18 @@ class BetterPlayerController {
     }
     final position = await videoPlayerController!.position;
     final wasPlayingBeforeChange = isPlaying()!;
-    pause();
+    await pause();
     await setupDataSource(betterPlayerDataSource!.copyWith(url: url));
-    seekTo(position!);
+    await seekTo(position!);
     if (wasPlayingBeforeChange) {
-      play();
+      await play();
+    } else {
+      // Restore the paused state deterministically. `setupDataSource` re-runs
+      // `_initializeVideo`, whose autoPlay may set `_wasPlayingBeforePause` and
+      // let the visibility handler resume playback after the swap. Pausing and
+      // clearing that flag keeps a paused resolution switch paused.
+      await pause();
+      _wasPlayingBeforePause = null;
     }
     _postEvent(BetterPlayerEvent(BetterPlayerEventType.changedResolution, parameters: <String, dynamic>{'url': url}));
   }
@@ -984,7 +1007,6 @@ class BetterPlayerController {
     }
   }
 
-  // ignore: use_setters_to_change_properties
   ///Setup overridden aspect ratio.
   void setOverriddenAspectRatio(double aspectRatio) {
     _overriddenAspectRatio = aspectRatio;
@@ -995,7 +1017,6 @@ class BetterPlayerController {
   ///[_overriddenAspectRatio] will be used.
   double? getAspectRatio() => _overriddenAspectRatio ?? betterPlayerConfiguration.aspectRatio;
 
-  // ignore: use_setters_to_change_properties
   ///Setup overridden fit.
   void setOverriddenFit(BoxFit fit) {
     _overriddenFit = fit;
@@ -1006,6 +1027,13 @@ class BetterPlayerController {
   ///BetterPlayerConfiguration will be used. Otherwise [_overriddenFit] will be
   ///used.
   BoxFit getFit() => _overriddenFit ?? betterPlayerConfiguration.fit;
+
+  Future<void>? updateAspectRatioIOS(AspectRatioTypeIOS aspectRatio) {
+    if (videoPlayerController == null) {
+      throw StateError('The data source has not been initialized');
+    }
+    return videoPlayerController!.setAspectRatio(aspectRatio.name);
+  }
 
   ///Enable Picture in Picture (PiP) mode. [betterPlayerGlobalKey] is required
   ///to open PiP mode in iOS. When device is not supported, PiP mode won't be
@@ -1064,7 +1092,6 @@ class BetterPlayerController {
     return videoPlayerController!.disablePictureInPicture();
   }
 
-  // ignore: use_setters_to_change_properties
   ///Set GlobalKey of BetterPlayer. Used in PiP methods called from controls.
   void setBetterPlayerGlobalKey(GlobalKey betterPlayerGlobalKey) {
     _betterPlayerGlobalKey = betterPlayerGlobalKey;
@@ -1113,8 +1140,6 @@ class BetterPlayerController {
       case VideoEventType.bufferingEnd:
         _postEvent(BetterPlayerEvent(BetterPlayerEventType.bufferingEnd));
       default:
-
-        ///TODO: Handle when needed
         break;
     }
   }
@@ -1126,7 +1151,7 @@ class BetterPlayerController {
   }
 
   ///Retry data source if playback failed.
-  Future retryDataSource() async {
+  Future<void> retryDataSource() async {
     await _setupDataSource(_betterPlayerDataSource!);
     if (_videoPlayerValueOnError != null) {
       final position = _videoPlayerValueOnError!.position;
@@ -1162,7 +1187,7 @@ class BetterPlayerController {
 
   ///Clear all cached data. Video player controller must be initialized to
   ///clear the cache.
-  Future<void> clearCache() async => VideoPlayerController.clearCache();
+  Future<void> clearCache() => VideoPlayerController.clearCache();
 
   ///Build headers map that will be used to setup video player controller. Apply
   ///DRM headers if available.
@@ -1182,7 +1207,7 @@ class BetterPlayerController {
   ///On iOS, the whole file will be downloaded, since [maxCacheFileSize] is
   ///currently not supported on iOS. On iOS, the video format must be in this
   ///list: https://github.com/sendyhalim/Swime/blob/master/Sources/MimeType.swift
-  Future<void> preCache(BetterPlayerDataSource betterPlayerDataSource) async {
+  Future<void> preCache(BetterPlayerDataSource betterPlayerDataSource) {
     final cacheConfig =
         betterPlayerDataSource.cacheConfiguration ?? const BetterPlayerCacheConfiguration(useCache: true);
 
@@ -1202,7 +1227,7 @@ class BetterPlayerController {
 
   ///Stop pre cache for given [betterPlayerDataSource]. If there was no pre
   ///cache started for given [betterPlayerDataSource] then it will be ignored.
-  Future<void> stopPreCache(BetterPlayerDataSource betterPlayerDataSource) async =>
+  Future<void> stopPreCache(BetterPlayerDataSource betterPlayerDataSource) =>
       VideoPlayerController.stopPreCache(betterPlayerDataSource.url, betterPlayerDataSource.cacheConfiguration?.key);
 
   /// Sets the new [betterPlayerControlsConfiguration] instance in the
@@ -1242,7 +1267,7 @@ class BetterPlayerController {
 
       ///Delete files async
       for (final file in _tempFiles) {
-        file.delete();
+        file.delete().ignore();
       }
     }
   }

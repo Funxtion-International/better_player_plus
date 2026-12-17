@@ -1,13 +1,14 @@
+// GestureDetector callbacks require separate statements rather than cascade chains
 // ignore_for_file: cascade_invocations
 
 import 'dart:async';
 import 'package:better_player_plus/better_player_plus.dart';
 import 'package:better_player_plus/src/video_player/video_player.dart';
 import 'package:better_player_plus/src/video_player/video_player_platform_interface.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class BetterPlayerMaterialVideoProgressBar extends StatefulWidget {
-  BetterPlayerMaterialVideoProgressBar(
+  new(
     this.controller,
     this.betterPlayerController, {
     BetterPlayerProgressColors? colors,
@@ -21,17 +22,17 @@ class BetterPlayerMaterialVideoProgressBar extends StatefulWidget {
   final VideoPlayerController? controller;
   final BetterPlayerController? betterPlayerController;
   final BetterPlayerProgressColors colors;
-  final Function()? onDragStart;
-  final Function()? onDragEnd;
-  final Function()? onDragUpdate;
-  final Function()? onTapDown;
+  final void Function()? onDragStart;
+  final void Function()? onDragEnd;
+  final void Function()? onDragUpdate;
+  final void Function()? onTapDown;
 
   @override
   State<BetterPlayerMaterialVideoProgressBar> createState() => _VideoProgressBarState();
 }
 
 class _VideoProgressBarState extends State<BetterPlayerMaterialVideoProgressBar> {
-  _VideoProgressBarState() {
+  new() {
     listener = () {
       if (mounted) {
         setState(() {});
@@ -80,7 +81,7 @@ class _VideoProgressBarState extends State<BetterPlayerMaterialVideoProgressBar>
         }
 
         if (widget.onDragStart != null) {
-          widget.onDragStart!();
+          widget.onDragStart!.call();
         }
       },
       onHorizontalDragUpdate: (DragUpdateDetails details) {
@@ -91,7 +92,7 @@ class _VideoProgressBarState extends State<BetterPlayerMaterialVideoProgressBar>
         seekToRelativePosition(details.globalPosition);
 
         if (widget.onDragUpdate != null) {
-          widget.onDragUpdate!();
+          widget.onDragUpdate!.call();
         }
       },
       onHorizontalDragEnd: (DragEndDetails details) {
@@ -106,7 +107,7 @@ class _VideoProgressBarState extends State<BetterPlayerMaterialVideoProgressBar>
         _setupUpdateBlockTimer();
 
         if (widget.onDragEnd != null) {
-          widget.onDragEnd!();
+          widget.onDragEnd!.call();
         }
       },
       onTapDown: (TapDownDetails details) {
@@ -116,7 +117,7 @@ class _VideoProgressBarState extends State<BetterPlayerMaterialVideoProgressBar>
         seekToRelativePosition(details.globalPosition);
         _setupUpdateBlockTimer();
         if (widget.onTapDown != null) {
-          widget.onTapDown!();
+          widget.onTapDown!.call();
         }
       },
       child: Center(
@@ -179,7 +180,7 @@ class _VideoProgressBarState extends State<BetterPlayerMaterialVideoProgressBar>
 }
 
 class _ProgressBarPainter extends CustomPainter {
-  _ProgressBarPainter(this.value, this.colors);
+  new(this.value, this.colors);
 
   VideoPlayerValue value;
   BetterPlayerProgressColors colors;
@@ -198,23 +199,24 @@ class _ProgressBarPainter extends CustomPainter {
       ),
       colors.backgroundPaint,
     );
-    if (!value.initialized) {
+    final duration = value.duration;
+    if (!value.initialized ||
+        duration == null ||
+        duration.inMilliseconds <= 0 ||
+        !size.width.isFinite ||
+        size.width <= 0) {
       return;
     }
-    double playedPartPercent = value.position.inMilliseconds / value.duration!.inMilliseconds;
-    if (playedPartPercent.isNaN) {
-      playedPartPercent = 0;
-    }
-    final double playedPart = playedPartPercent > 1 ? size.width : playedPartPercent * size.width;
+    final double playedPartPercent = _safeFraction(value.position, duration);
+    final double playedPart = (playedPartPercent * size.width).clamp(0.0, size.width);
     for (final DurationRange range in value.buffered) {
-      double start = range.startFraction(value.duration!) * size.width;
-      if (start.isNaN) {
-        start = 0;
+      final double startFraction = _safeFractionValue(range.startFraction(duration));
+      final double endFraction = _safeFractionValue(range.endFraction(duration));
+      if (endFraction <= startFraction) {
+        continue;
       }
-      double end = range.endFraction(value.duration!) * size.width;
-      if (end.isNaN) {
-        end = 0;
-      }
+      final double start = (startFraction * size.width).clamp(0.0, size.width);
+      final double end = (endFraction * size.width).clamp(0.0, size.width);
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromPoints(Offset(start, size.height / 2), Offset(end, size.height / 2 + height)),
@@ -231,5 +233,20 @@ class _ProgressBarPainter extends CustomPainter {
       colors.playedPaint,
     );
     canvas.drawCircle(Offset(playedPart, size.height / 2 + height / 2), height * 3, colors.handlePaint);
+  }
+
+  double _safeFraction(Duration part, Duration total) {
+    final totalMs = total.inMilliseconds;
+    if (totalMs <= 0) {
+      return 0;
+    }
+    return _safeFractionValue(part.inMilliseconds / totalMs);
+  }
+
+  double _safeFractionValue(double fraction) {
+    if (!fraction.isFinite || fraction.isNaN) {
+      return 0;
+    }
+    return fraction.clamp(0.0, 1.0);
   }
 }

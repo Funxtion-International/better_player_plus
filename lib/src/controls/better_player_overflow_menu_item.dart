@@ -1,9 +1,9 @@
 // Flutter imports:
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 ///Menu item data used in overflow menu (3 dots).
 class BetterPlayerOverflowMenuItem {
-  BetterPlayerOverflowMenuItem(this.icon, this.title, this.onClicked);
+  const new(this.icon, this.title, this.onClicked);
 
   ///Icon of menu item
   final IconData icon;
@@ -12,5 +12,5 @@ class BetterPlayerOverflowMenuItem {
   final String title;
 
   ///Callback when item is clicked
-  final Function() onClicked;
+  final void Function() onClicked;
 }

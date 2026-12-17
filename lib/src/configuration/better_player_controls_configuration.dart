@@ -1,12 +1,12 @@
 import 'package:better_player_plus/better_player_plus.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 ///UI configuration of Better Player. Allows to change colors/icons/behavior
 ///of controls. Used in BetterPlayerConfiguration. Configuration applies only
 ///for player displayed in app, not in notification or PiP mode.
 class BetterPlayerControlsConfiguration {
-  const BetterPlayerControlsConfiguration({
+  const new({
     this.controlBarColor = Colors.black87,
     this.textColor = Colors.white,
     this.iconsColor = Colors.white,
@@ -62,7 +62,7 @@ class BetterPlayerControlsConfiguration {
     this.progressDragEnd,
   });
 
-  factory BetterPlayerControlsConfiguration.white() => const BetterPlayerControlsConfiguration(
+  factory white() => const BetterPlayerControlsConfiguration(
     controlBarColor: Colors.white,
     textColor: Colors.black,
     iconsColor: Colors.black,
@@ -72,7 +72,7 @@ class BetterPlayerControlsConfiguration {
     progressBarBackgroundColor: Colors.white70,
   );
 
-  factory BetterPlayerControlsConfiguration.cupertino() => const BetterPlayerControlsConfiguration(
+  factory cupertino() => const BetterPlayerControlsConfiguration(
     fullscreenEnableIcon: CupertinoIcons.arrow_up_left_arrow_down_right,
     fullscreenDisableIcon: CupertinoIcons.arrow_down_right_arrow_up_left,
     playIcon: CupertinoIcons.play_arrow_solid,
@@ -82,7 +82,7 @@ class BetterPlayerControlsConfiguration {
   );
 
   ///Setup BetterPlayerControlsConfiguration based on Theme options.
-  factory BetterPlayerControlsConfiguration.theme(ThemeData theme) => BetterPlayerControlsConfiguration(
+  factory theme(ThemeData theme) => BetterPlayerControlsConfiguration(
     textColor: theme.textTheme.bodyMedium?.color ?? Colors.white,
     iconsColor: theme.textTheme.bodyMedium?.color ?? Colors.white,
   );
@@ -157,7 +157,11 @@ class BetterPlayerControlsConfiguration {
   final Duration controlsHideTime;
 
   ///Parameter used to build custom controls
-  final Widget Function(BetterPlayerController controller, Function(bool) onPlayerVisibilityChanged)?
+  final Widget Function(
+    BetterPlayerController controller,
+    void Function(bool visibility) onPlayerVisibilityChanged,
+    BetterPlayerControlsConfiguration controlsConfiguration,
+  )?
   customControlsBuilder;
 
   ///Parameter used to change theme of the player
@@ -241,10 +245,10 @@ class BetterPlayerControlsConfiguration {
 
   ///Color of text in bottom modal sheet used for overflow menu items.
   final Color overflowModalTextColor;
-  
+
   ///Start drag slider function
-  final Function? progressDragStart;
-  
+  final void Function()? progressDragStart;
+
   ///End drag slider function
-  final Function? progressDragEnd;
+  final void Function()? progressDragEnd;
 }
