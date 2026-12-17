@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:better_player_plus/src/configuration/better_player_controls_configuration.dart';
 import 'package:better_player_plus/src/controls/better_player_clickable_widget.dart';
 import 'package:better_player_plus/src/controls/better_player_controls_state.dart';
@@ -13,11 +14,7 @@ import 'package:better_player_plus/src/video_player/video_player.dart';
 import 'package:material_ui/material_ui.dart';
 
 class BetterPlayerMaterialControls extends StatefulWidget {
-  const new({
-    super.key,
-    required this.onControlsVisibilityChanged,
-    required this.controlsConfiguration,
-  });
+  const new({super.key, required this.onControlsVisibilityChanged, required this.controlsConfiguration});
 
   ///Callback used to send information if player bar is hidden or not
   final void Function(bool visbility) onControlsVisibilityChanged;
@@ -579,8 +576,12 @@ class _BetterPlayerMaterialControlsState extends BetterPlayerControlsState<Bette
         _betterPlayerController,
         onDragStart: () {
           _hideTimer?.cancel();
+          widget.controlsConfiguration.progressDragStart?.call();
         },
-        onDragEnd: _startHideTimer,
+        onDragEnd: () {
+          _startHideTimer();
+          widget.controlsConfiguration.progressDragEnd?.call();
+        },
         onTapDown: cancelAndRestartTimer,
         colors: BetterPlayerProgressColors(
           playedColor: _controlsConfiguration.progressBarPlayedColor,

@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:better_player_plus/src/configuration/better_player_controls_configuration.dart';
 import 'package:better_player_plus/src/controls/better_player_controls_state.dart';
 import 'package:better_player_plus/src/controls/better_player_cupertino_progress_bar.dart';
@@ -11,11 +12,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 class BetterPlayerCupertinoControls extends StatefulWidget {
-  const new({
-    required this.onControlsVisibilityChanged,
-    required this.controlsConfiguration,
-    super.key,
-  });
+  const new({required this.onControlsVisibilityChanged, required this.controlsConfiguration, super.key});
 
   ///Callback used to send information if player bar is hidden or not
   final void Function(bool visbility) onControlsVisibilityChanged;
@@ -498,9 +495,13 @@ class _BetterPlayerCupertinoControlsState extends BetterPlayerControlsState<Bett
         _controller,
         _betterPlayerController,
         onDragStart: () {
+          widget.controlsConfiguration.progressDragStart?.call();
           _hideTimer?.cancel();
         },
-        onDragEnd: _startHideTimer,
+        onDragEnd: () {
+          _startHideTimer();
+          widget.controlsConfiguration.progressDragEnd?.call();
+        },
         onTapDown: cancelAndRestartTimer,
         colors: BetterPlayerProgressColors(
           playedColor: _controlsConfiguration.progressBarPlayedColor,

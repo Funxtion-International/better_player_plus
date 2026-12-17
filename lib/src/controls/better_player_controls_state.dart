@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math';
+
 import 'package:better_player_plus/better_player_plus.dart';
 import 'package:better_player_plus/src/controls/better_player_clickable_widget.dart';
 import 'package:better_player_plus/src/core/better_player_utils.dart';
@@ -65,7 +66,7 @@ abstract class BetterPlayerControlsState<T extends StatefulWidget> extends State
           (latestValue!.position +
                   Duration(milliseconds: betterPlayerControlsConfiguration.forwardSkipTimeInMilliseconds))
               .inMilliseconds;
-      betterPlayerController!.seekTo(Duration(milliseconds: min(skip, end)));
+      betterPlayerController!.skipForward(Duration(milliseconds: min(skip, end)));
     }
   }
 
