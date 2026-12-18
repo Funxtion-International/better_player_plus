@@ -1,6 +1,3 @@
-// Platform channel method signatures require dynamic parameter types
-// ignore_for_file: avoid_annotating_with_dynamic
-
 import 'dart:async';
 
 import 'package:better_player_plus/src/configuration/better_player_buffering_configuration.dart';
@@ -107,7 +104,7 @@ class MethodChannelVideoPlayer extends VideoPlayerPlatform {
   }
 
   @override
-  Future<void> setLooping(int? textureId, bool looping) =>
+  Future<void> setLooping(int? textureId, {required bool looping}) =>
       _channel.invokeMethod<void>('setLooping', <String, dynamic>{'textureId': textureId, 'looping': looping});
 
   @override
@@ -158,6 +155,12 @@ class MethodChannelVideoPlayer extends VideoPlayerPlatform {
   }
 
   @override
+  Future<void> setAutomaticPictureInPicture(int? textureId, {required bool enabled}) => _channel.invokeMethod<void>(
+    'setAutomaticPictureInPicture',
+    <String, dynamic>{'textureId': textureId, 'enabled': enabled},
+  );
+
+  @override
   Future<void> enablePictureInPicture(int? textureId, double? top, double? left, double? width, double? height) =>
       _channel.invokeMethod<void>('enablePictureInPicture', <String, dynamic>{
         'textureId': textureId,
@@ -182,7 +185,7 @@ class MethodChannelVideoPlayer extends VideoPlayerPlatform {
   );
 
   @override
-  Future<void> setMixWithOthers(int? textureId, bool mixWithOthers) => _channel.invokeMethod<void>(
+  Future<void> setMixWithOthers(int? textureId, {required bool mixWithOthers}) => _channel.invokeMethod<void>(
     'setMixWithOthers',
     <String, dynamic>{'textureId': textureId, 'mixWithOthers': mixWithOthers},
   );

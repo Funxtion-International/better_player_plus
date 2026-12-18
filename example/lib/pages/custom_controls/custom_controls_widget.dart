@@ -1,10 +1,13 @@
+import 'dart:async';
+
 import 'package:better_player_plus/better_player_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
 class CustomControlsWidget extends StatefulWidget {
   const CustomControlsWidget({super.key, this.controller, this.onControlsVisibilityChanged});
   final BetterPlayerController? controller;
-  final Function(bool visbility)? onControlsVisibilityChanged;
+  // The callback type is fixed by BetterPlayerControlsConfiguration.customControlsBuilder.
+  final void Function({required bool visibility})? onControlsVisibilityChanged;
 
   @override
   State<CustomControlsWidget> createState() => _CustomControlsWidgetState();
@@ -67,9 +70,9 @@ class _CustomControlsWidgetState extends State<CustomControlsWidget> {
                           if (widget.controller!.isPlaying()!) {
                             final Duration rewindDuration = Duration(seconds: videoDuration!.inSeconds - 2);
                             if (rewindDuration < widget.controller!.videoPlayerController!.value.duration!) {
-                              widget.controller!.seekTo(Duration.zero);
+                              unawaited(widget.controller!.seekTo(Duration.zero));
                             } else {
-                              widget.controller!.seekTo(rewindDuration);
+                              unawaited(widget.controller!.seekTo(rewindDuration));
                             }
                           }
                         });
@@ -80,9 +83,9 @@ class _CustomControlsWidgetState extends State<CustomControlsWidget> {
                       onTap: () {
                         setState(() {
                           if (widget.controller!.isPlaying()!) {
-                            widget.controller!.pause();
+                            unawaited(widget.controller!.pause());
                           } else {
-                            widget.controller!.play();
+                            unawaited(widget.controller!.play());
                           }
                         });
                       },
@@ -98,10 +101,10 @@ class _CustomControlsWidgetState extends State<CustomControlsWidget> {
                           if (widget.controller!.isPlaying()!) {
                             final Duration forwardDuration = Duration(seconds: videoDuration!.inSeconds + 2);
                             if (forwardDuration > widget.controller!.videoPlayerController!.value.duration!) {
-                              widget.controller!.seekTo(Duration.zero);
-                              widget.controller!.pause();
+                              unawaited(widget.controller!.seekTo(Duration.zero));
+                              unawaited(widget.controller!.pause());
                             } else {
-                              widget.controller!.seekTo(forwardDuration);
+                              unawaited(widget.controller!.seekTo(forwardDuration));
                             }
                           }
                         });

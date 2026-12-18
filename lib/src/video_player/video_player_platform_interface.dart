@@ -90,7 +90,7 @@ abstract class VideoPlayerPlatform {
   }
 
   /// Sets the looping attribute of the video.
-  Future<void> setLooping(int? textureId, bool looping) {
+  Future<void> setLooping(int? textureId, {required bool looping}) {
     throw UnimplementedError('setLooping() has not been implemented.');
   }
 
@@ -139,6 +139,12 @@ abstract class VideoPlayerPlatform {
   }
 
   ///Enables PiP mode.
+  /// iOS: whether the system may start Picture in Picture on its own when the
+  /// app goes to the background.
+  Future<void> setAutomaticPictureInPicture(int? textureId, {required bool enabled}) {
+    throw UnimplementedError('setAutomaticPictureInPicture() has not been implemented.');
+  }
+
   Future<void> enablePictureInPicture(int? textureId, double? top, double? left, double? width, double? height) {
     throw UnimplementedError('enablePictureInPicture() has not been implemented.');
   }
@@ -156,7 +162,8 @@ abstract class VideoPlayerPlatform {
     throw UnimplementedError('setAudio() has not been implemented.');
   }
 
-  Future<void> setMixWithOthers(int? textureId, bool mixWithOthers) {
+  // Platform interface signature kept to avoid breaking platform implementations.
+  Future<void> setMixWithOthers(int? textureId, {required bool mixWithOthers}) {
     throw UnimplementedError('setMixWithOthers() has not been implemented.');
   }
 
@@ -256,7 +263,7 @@ class DataSource {
         return 'dash';
       case VideoFormat.other:
         return 'other';
-      default:
+      case null:
         return null;
     }
   }

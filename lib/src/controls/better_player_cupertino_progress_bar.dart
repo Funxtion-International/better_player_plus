@@ -2,6 +2,7 @@
 // ignore_for_file: cascade_invocations, discarded_futures
 
 import 'dart:async';
+
 import 'package:better_player_plus/src/controls/better_player_progress_colors.dart';
 import 'package:better_player_plus/src/core/better_player_controller.dart';
 import 'package:better_player_plus/src/video_player/video_player.dart';
@@ -158,17 +159,10 @@ class _VideoProgressBarState extends State<BetterPlayerCupertinoVideoProgressBar
       }
       final Offset tapPos = box.globalToLocal(globalPosition);
       final double relative = (tapPos.dx / box.size.width).clamp(0.0, 1.0);
-      if (relative > 0) {
-        final Duration position = duration * relative;
-        lastSeek = position;
-        await betterPlayerController!.seekTo(position);
-        onFinishedLastSeek();
-        if (relative >= 1) {
-          lastSeek = duration;
-          await betterPlayerController!.seekTo(duration);
-          onFinishedLastSeek();
-        }
-      }
+      final Duration position = duration * relative;
+      lastSeek = position;
+      await betterPlayerController!.seekTo(position);
+      onFinishedLastSeek();
     }
   }
 

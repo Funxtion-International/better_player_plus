@@ -2,6 +2,7 @@
 // ignore_for_file: cascade_invocations
 
 import 'dart:async';
+
 import 'package:better_player_plus/better_player_plus.dart';
 import 'package:better_player_plus/src/video_player/video_player.dart';
 import 'package:better_player_plus/src/video_player/video_player_platform_interface.dart';
@@ -77,7 +78,7 @@ class _VideoProgressBarState extends State<BetterPlayerMaterialVideoProgressBar>
 
         _controllerWasPlaying = controller!.value.isPlaying;
         if (_controllerWasPlaying) {
-          controller!.pause();
+          unawaited(controller!.pause());
         }
 
         if (widget.onDragStart != null) {
@@ -89,7 +90,7 @@ class _VideoProgressBarState extends State<BetterPlayerMaterialVideoProgressBar>
           return;
         }
 
-        seekToRelativePosition(details.globalPosition);
+        unawaited(seekToRelativePosition(details.globalPosition));
 
         if (widget.onDragUpdate != null) {
           widget.onDragUpdate!.call();
@@ -101,7 +102,7 @@ class _VideoProgressBarState extends State<BetterPlayerMaterialVideoProgressBar>
         }
 
         if (_controllerWasPlaying) {
-          betterPlayerController?.play();
+          unawaited(betterPlayerController?.play());
           shouldPlayAfterDragEnd = true;
         }
         _setupUpdateBlockTimer();
@@ -114,7 +115,7 @@ class _VideoProgressBarState extends State<BetterPlayerMaterialVideoProgressBar>
         if (!controller!.value.initialized || !enableProgressBarDrag) {
           return;
         }
-        seekToRelativePosition(details.globalPosition);
+        unawaited(seekToRelativePosition(details.globalPosition));
         _setupUpdateBlockTimer();
         if (widget.onTapDown != null) {
           widget.onTapDown!.call();
@@ -155,26 +156,23 @@ class _VideoProgressBarState extends State<BetterPlayerMaterialVideoProgressBar>
     final RenderObject? renderObject = context.findRenderObject();
     if (renderObject != null) {
       final box = renderObject as RenderBox;
-      final Offset tapPos = box.globalToLocal(globalPosition);
-      final double relative = tapPos.dx / box.size.width;
-      if (relative > 0) {
-        final Duration position = controller!.value.duration! * relative;
-        lastSeek = position;
-        await betterPlayerController!.seekTo(position);
-        onFinishedLastSeek();
-        if (relative >= 1) {
-          lastSeek = controller!.value.duration;
-          await betterPlayerController!.seekTo(controller!.value.duration!);
-          onFinishedLastSeek();
-        }
+      final duration = controller!.value.duration;
+      if (duration == null || duration.inMilliseconds <= 0 || box.size.width <= 0) {
+        return;
       }
+      final Offset tapPos = box.globalToLocal(globalPosition);
+      final double relative = (tapPos.dx / box.size.width).clamp(0.0, 1.0);
+      final Duration position = duration * relative;
+      lastSeek = position;
+      await betterPlayerController!.seekTo(position);
+      onFinishedLastSeek();
     }
   }
 
   void onFinishedLastSeek() {
     if (shouldPlayAfterDragEnd) {
       shouldPlayAfterDragEnd = false;
-      betterPlayerController?.play();
+      unawaited(betterPlayerController?.play());
     }
   }
 }

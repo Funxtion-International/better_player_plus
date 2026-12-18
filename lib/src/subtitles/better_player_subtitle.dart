@@ -1,15 +1,15 @@
 import 'package:better_player_plus/src/core/better_player_utils.dart';
 
 class BetterPlayerSubtitle {
-  factory(String value, bool isWebVTT) {
+  factory(String value) {
     try {
       if (!value.startsWith('NOTE') && !value.startsWith('LANGUAGE')) {
         final scanner = value.split('\n');
         if (scanner.length == 2) {
-          return _handle2LinesSubtitles(scanner);
+          return BetterPlayerSubtitle._from2Lines(scanner);
         }
         if (scanner.length > 2) {
-          return _handle3LinesAndMoreSubtitles(scanner, isWebVTT);
+          return BetterPlayerSubtitle._from3LinesOrMore(scanner);
         }
       }
     } on Exception catch (_) {
@@ -20,13 +20,7 @@ class BetterPlayerSubtitle {
 
   new _({this.index, this.start, this.end, this.texts});
 
-  static const String timerSeparator = ' --> ';
-  final int? index;
-  final Duration? start;
-  final Duration? end;
-  final List<String>? texts;
-
-  static BetterPlayerSubtitle _handle2LinesSubtitles(List<String> scanner) {
+  factory _from2Lines(List<String> scanner) {
     try {
       if (!scanner.any((p) => p.startsWith('NOTE') || p.startsWith('LANGUAGE'))) {
         final timeSplit = scanner[0].split(timerSeparator);
@@ -44,7 +38,7 @@ class BetterPlayerSubtitle {
     return BetterPlayerSubtitle._();
   }
 
-  static BetterPlayerSubtitle _handle3LinesAndMoreSubtitles(List<String> scanner, bool isWebVTT) {
+  factory _from3LinesOrMore(List<String> scanner) {
     try {
       if (!scanner.any((p) => p.startsWith('NOTE') || p.startsWith('LANGUAGE'))) {
         int? index = -1;
@@ -58,6 +52,9 @@ class BetterPlayerSubtitle {
           timeSplit = scanner[1].split(timerSeparator);
           firstLineOfText = 2;
         }
+        if (timeSplit.length != 2) {
+          return BetterPlayerSubtitle._();
+        }
 
         final start = _stringToDuration(timeSplit[0]);
         final end = _stringToDuration(timeSplit[1]);
@@ -69,6 +66,12 @@ class BetterPlayerSubtitle {
     }
     return BetterPlayerSubtitle._();
   }
+
+  static const String timerSeparator = ' --> ';
+  final int? index;
+  final Duration? start;
+  final Duration? end;
+  final List<String>? texts;
 
   static Duration _stringToDuration(String value) {
     try {
@@ -95,13 +98,14 @@ class BetterPlayerSubtitle {
         return Duration.zero;
       }
 
-      final result = Duration(
-        hours: int.tryParse(component[0])!,
-        minutes: int.tryParse(component[1])!,
-        seconds: int.tryParse(secsAndMillsSplit[0])!,
-        milliseconds: int.tryParse(secsAndMillsSplit[1])!,
-      );
-      return result;
+      final hours = int.tryParse(component[0]);
+      final minutes = int.tryParse(component[1]);
+      final seconds = int.tryParse(secsAndMillsSplit[0]);
+      final milliseconds = int.tryParse(secsAndMillsSplit[1]);
+      if (hours == null || minutes == null || seconds == null || milliseconds == null) {
+        return Duration.zero;
+      }
+      return Duration(hours: hours, minutes: minutes, seconds: seconds, milliseconds: milliseconds);
     } on Exception catch (_) {
       BetterPlayerUtils.log('Failed to process value: $value');
       return Duration.zero;

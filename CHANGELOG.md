@@ -1,3 +1,70 @@
+## 2.2.1
+
+**Documentation**
+
+* Rewrote all pages in `doc/` and `README.md` for developers and AI agents; all links now point to `SunnatilloShavkatov/better_player_plus` and the fork origin is stated
+* `README.md`: current requirements, install, quick start, API map and documentation index
+* Added `doc/ai-agents.md`: compact API reference, recipes and gotchas
+* `pubspec.yaml` `homepage` and `documentation` point to the repository
+* Option tables in the configuration docs are now generated from the source (general, data source, controls, subtitles, cache, buffering, playlist) and match the current API
+* Fixed outdated install steps (old package name and versions, Android SDK/Kotlin requirements) and dead links to the upstream repository
+* Fixed examples: named boolean arguments (`setControlsEnabled(enabled:)`, `setControlsAlwaysVisible(controlsAlwaysVisible:)`, `setMixWithOthers(mixWithOthers:)`), `dispose(forceDispose: true)` for manual dispose, `BetterPlayerSubtitlesSource.single`, `asmsTrackNames`, and the null-safe playlist example
+* Documented native setup for Picture in Picture and the `notificationChannelName` option
+
+## 2.2.0
+
+**Fixes**
+
+* `VideoPlayerController` no longer throws `Bad state: Future already completed` when a repeated `initialized` event arrives for the same data source (#145)
+* Cupertino controls: tapping the mute button before a video value is available no longer throws a null check error (#149)
+* Retry and quality change started from the controls no longer produce uncaught async errors when the new source fails (#150)
+* iOS: automatic Picture in Picture is only armed when `enablePip` is true, so `enablePip: false` no longer opens a PiP window when the app goes to the background (#152)
+* A listener can now remove listeners or dispose the controller during an event without a `Concurrent modification during iteration` error (#160)
+
+**Maintenance**
+
+* Removed unnecessary `avoid_positional_boolean_parameters` ignore comments and replaced the deprecated `GlobalMaterialLocalizations` import in the example app
+
+## 2.1.0
+
+**Breaking changes**
+
+* Android: plugin package renamed from `uz.shs.better_player_plus` to `uz.plugin.better_player_plus` (namespace, Maven group and Kotlin package). Update any ProGuard/R8 rules or native code that references the old package
+* iOS: CocoaPods support removed; the plugin is Swift Package Manager only. Enable SPM with `flutter config --enable-swift-package-manager` (and remove the plugin's pod from your `Podfile` if you still use CocoaPods for other plugins). The `Cache` 6.x dependency, privacy manifest and iOS 15.0 minimum are declared in `ios/better_player_plus/Package.swift`
+* iOS: removed the unused `BetterPlayerPlugin.h`/`.m` Objective-C files and the empty `ios/Assets` folder
+
+**Fixes**
+
+* iOS: `clearCache`, `preCache` and `stopPreCache` no longer throw `MissingPluginException`; they are handled before the player lookup, as on Android (#144)
+* Material and Cupertino controls no longer call `setState` after dispose when the fullscreen button is pressed twice quickly (#146)
+* Progress bar can seek back to 0:00; dragging past the left edge now seeks to the start (Material and Cupertino) (#147)
+* Position and duration labels use tabular figures, so the controls no longer jitter while the time changes (#148)
+* iOS: the stall check no longer loops and freezes the app when AVPlayer refuses to resume with a full buffer; after 3 attempts the player is paused (#153)
+* HLS: an empty or non-200 master playlist is rejected instead of throwing `RangeError` (#157)
+* iOS: restoring from Picture in Picture waits until the player view is on screen and always completes, so the PiP window no longer flies onto nothing or hangs (#159)
+* Subtitles: a WEBVTT header block or a malformed timestamp no longer throws `RangeError`/`TypeError` and stops all subtitles from loading
+* HLS: a subtitle rendition that returns a master playlist is skipped instead of throwing `TypeError`
+* Token DRM: the `Authorization` header is no longer written into the caller's `headers` map (a `const` map threw `UnsupportedError`)
+* Playlist: `setupDataSourceList` no longer adds duplicate listeners that made the playlist skip items; `setupDataSource` rejects an index equal to the list length
+* Segmented ASMS subtitles keep loading after a failed segment request
+* Errors that are not a `PlatformException` are now stored in `errorDescription`
+* Android: a URL without a file extension (or with several dots) no longer crashes when detecting the content type
+* Android: closing the activity from Picture in Picture no longer crashes with a `NullPointerException`
+* Android: pre-cache requests now send their headers (previously every header was dropped)
+* Android: the foreground service no longer leaks a WiFi lock or wake lock each time a new source starts
+* Android: a disposed player no longer stays in memory while a notification image worker is pending; the image file is written into the cache directory and its stream is closed
+* Android: pre-cache and image worker logs no longer contain the full URL
+* iOS: a cached URL without a scheme falls back to a normal player item instead of crashing with `fatalError`
+* iOS: an HTTP error response (4xx/5xx) is no longer played or cached as the video
+* iOS: cache download callbacks run on the main queue, fixing a data race that could crash while seeking
+* iOS: the notification time observer is removed when another player starts, so the player is released after dispose; now-playing artwork is updated on the main thread
+
+**Changes**
+
+* Added tests for seeking to the start with the progress bar and for an empty HLS master playlist
+* Example app: Android package and iOS bundle ID renamed to `uz.plugin.better_player_example` and `uz.plugin.betterPlayerPlus`
+* Added tests for malformed subtitle cues and token DRM with `const` headers
+
 ## 2.0.1
 
 **Fixes**

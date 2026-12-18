@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:io';
 import 'dart:math';
 
@@ -10,6 +12,20 @@ import 'package:material_ui/material_ui.dart';
 
 ///Base class for both material and cupertino controls
 abstract class BetterPlayerControlsState<T extends StatefulWidget> extends State<T> {
+  /// Runs a player action started from the controls without waiting for its result.
+  ///
+  /// A failing source (e.g. a retry without network) already puts the player into the error state, so the
+  /// controls show the error widget. Without catching it here, the error would also reach the app as an
+  /// uncaught async exception.
+  @protected
+  void runPlayerAction(Future<void> Function() action) {
+    unawaited(
+      action().catchError((Object error) {
+        BetterPlayerUtils.log('Player action failed: $error');
+      }),
+    );
+  }
+
   ///Min. time of buffered video to hide loading timer (in milliseconds)
   static const int _bufferingInterval = 20000;
 
@@ -54,7 +70,7 @@ abstract class BetterPlayerControlsState<T extends StatefulWidget> extends State
           (latestValue!.position -
                   Duration(milliseconds: betterPlayerControlsConfiguration.backwardSkipTimeInMilliseconds))
               .inMilliseconds;
-      betterPlayerController!.seekTo(Duration(milliseconds: max(skip, beginning)));
+      unawaited(betterPlayerController!.seekTo(Duration(milliseconds: max(skip, beginning))));
     }
   }
 
@@ -66,7 +82,7 @@ abstract class BetterPlayerControlsState<T extends StatefulWidget> extends State
           (latestValue!.position +
                   Duration(milliseconds: betterPlayerControlsConfiguration.forwardSkipTimeInMilliseconds))
               .inMilliseconds;
-      betterPlayerController!.skipForward(Duration(milliseconds: min(skip, end)));
+      unawaited(betterPlayerController!.skipForward(Duration(milliseconds: min(skip, end))));
     }
   }
 
@@ -190,7 +206,7 @@ abstract class BetterPlayerControlsState<T extends StatefulWidget> extends State
     return BetterPlayerMaterialClickableWidget(
       onTap: () {
         Navigator.of(context).pop();
-        betterPlayerController!.setSpeed(value);
+        unawaited(betterPlayerController!.setSpeed(value));
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
@@ -255,7 +271,7 @@ abstract class BetterPlayerControlsState<T extends StatefulWidget> extends State
     return BetterPlayerMaterialClickableWidget(
       onTap: () {
         Navigator.of(context).pop();
-        betterPlayerController!.setupSubtitleSource(subtitlesSource);
+        unawaited(betterPlayerController!.setupSubtitleSource(subtitlesSource));
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
@@ -327,7 +343,7 @@ abstract class BetterPlayerControlsState<T extends StatefulWidget> extends State
     return BetterPlayerMaterialClickableWidget(
       onTap: () {
         Navigator.of(context).pop();
-        betterPlayerController!.setTrack(track);
+        unawaited(betterPlayerController!.setTrack(track));
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
@@ -351,7 +367,7 @@ abstract class BetterPlayerControlsState<T extends StatefulWidget> extends State
     return BetterPlayerMaterialClickableWidget(
       onTap: () {
         Navigator.of(context).pop();
-        betterPlayerController!.setResolution(url);
+        runPlayerAction(() => betterPlayerController!.setResolution(url));
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
@@ -477,7 +493,10 @@ abstract class BetterPlayerControlsState<T extends StatefulWidget> extends State
   Widget buildLTRDirectionality(Widget child) => Directionality(textDirection: TextDirection.ltr, child: child);
 
   ///Called when player controls visibility should be changed.
-  void changePlayerControlsNotVisible(bool notVisible) {
+  void changePlayerControlsNotVisible({required bool notVisible}) {
+    if (!mounted) {
+      return;
+    }
     setState(() {
       if (notVisible) {
         betterPlayerController?.postEvent(BetterPlayerEvent(BetterPlayerEventType.controlsHiddenStart));

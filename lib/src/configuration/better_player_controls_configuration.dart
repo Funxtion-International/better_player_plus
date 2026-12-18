@@ -159,7 +159,7 @@ class BetterPlayerControlsConfiguration {
   ///Parameter used to build custom controls
   final Widget Function(
     BetterPlayerController controller,
-    void Function(bool visibility) onPlayerVisibilityChanged,
+    void Function({required bool visibility}) onPlayerVisibilityChanged,
     BetterPlayerControlsConfiguration controlsConfiguration,
   )?
   customControlsBuilder;

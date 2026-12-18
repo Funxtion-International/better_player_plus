@@ -1,4 +1,4 @@
-package uz.shs.better_player_plus
+package uz.plugin.better_player_plus
 
 import android.content.Context
 import android.util.Log
@@ -6,9 +6,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cache.CacheWriter
-import uz.shs.better_player_plus.DataSourceUtils.isHTTP
-import uz.shs.better_player_plus.DataSourceUtils.getUserAgent
-import uz.shs.better_player_plus.DataSourceUtils.getDataSourceFactory
+import uz.plugin.better_player_plus.DataSourceUtils.isHTTP
+import uz.plugin.better_player_plus.DataSourceUtils.getUserAgent
+import uz.plugin.better_player_plus.DataSourceUtils.getDataSourceFactory
 import androidx.work.WorkerParameters
 import androidx.work.Worker
 import java.lang.Exception
@@ -36,10 +36,12 @@ class CacheWorker(
             val maxCacheFileSize = data.getLong(BetterPlayerPlugin.MAX_CACHE_FILE_SIZE_PARAMETER, 0)
             val headers: MutableMap<String, String> = HashMap()
             for (key in data.keyValueMap.keys) {
-                if (key.contains(BetterPlayerPlugin.HEADER_PARAMETER)) {
-                    val keySplit =
-                        key.split(BetterPlayerPlugin.HEADER_PARAMETER.toRegex()).toTypedArray()[0]
-                    headers[keySplit] = Objects.requireNonNull(data.keyValueMap[key]) as String
+                if (key.startsWith(BetterPlayerPlugin.HEADER_PARAMETER)) {
+                    val headerName = key.removePrefix(BetterPlayerPlugin.HEADER_PARAMETER)
+                    val headerValue = data.keyValueMap[key] as? String
+                    if (headerName.isNotEmpty() && headerValue != null) {
+                        headers[headerName] = headerValue
+                    }
                 }
             }
             val uri = url?.toUri()
@@ -66,7 +68,7 @@ class CacheWorker(
                         lastCacheReportIndex += 1
                         Log.d(
                             TAG,
-                            "Completed pre cache of " + url + ": " + completedData.toInt() + "%"
+                            "Completed pre cache: " + completedData.toInt() + "%"
                         )
                     }
                 }

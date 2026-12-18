@@ -151,20 +151,23 @@ public class BetterPlayerPlugin: NSObject, FlutterPlugin, FlutterPlatformViewFac
                 nowPlayingInfo[MPMediaItemPropertyArtwork] = artwork
                 MPNowPlayingInfoCenter.default().nowPlayingInfo = nowPlayingInfo
             } else {
-                DispatchQueue.global(qos: .default).async { [weak self] in
-                    guard let self = self else { return }
+                DispatchQueue.global(qos: .default).async {
                     var tempImage: UIImage?
                     if imageUrl.contains("http") {
                         if let url = URL(string: imageUrl), let data = try? Data(contentsOf: url) { tempImage = UIImage(data: data) }
                     } else {
                         tempImage = UIImage(contentsOfFile: imageUrl)
                     }
-                    if let image = tempImage {
-                        let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
-                        self.artworkImageDict[key] = artwork
-                        nowPlayingInfo[MPMediaItemPropertyArtwork] = artwork
+                    // Only the download runs off the main thread; shared state is mutated on main.
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self = self else { return }
+                        if let image = tempImage {
+                            let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+                            self.artworkImageDict[key] = artwork
+                            nowPlayingInfo[MPMediaItemPropertyArtwork] = artwork
+                        }
+                        MPNowPlayingInfoCenter.default().nowPlayingInfo = nowPlayingInfo
                     }
-                    MPNowPlayingInfoCenter.default().nowPlayingInfo = nowPlayingInfo
                 }
             }
         } else {
@@ -178,8 +181,8 @@ public class BetterPlayerPlugin: NSObject, FlutterPlugin, FlutterPlatformViewFac
     }
 
     private func setupUpdateListener(_ player: BetterPlayer, title: String?, author: String?, imageUrl: String?) {
-        let id = player.player.addPeriodicTimeObserver(forInterval: CMTimeMake(value: 1, timescale: 1), queue: nil) { [weak self] _ in
-            guard let self = self else { return }
+        let id = player.player.addPeriodicTimeObserver(forInterval: CMTimeMake(value: 1, timescale: 1), queue: nil) { [weak self, weak player] _ in
+            guard let self = self, let player = player else { return }
             self.setupRemoteCommandNotification(player, title: title, author: author, imageUrl: imageUrl)
         }
         let key = keyForPlayer(player)
@@ -198,8 +201,9 @@ public class BetterPlayerPlugin: NSObject, FlutterPlugin, FlutterPlatformViewFac
     }
 
     private func stopOtherUpdateListener(_ player: BetterPlayer) {
-        let currentPlayerKey = keyForPlayer(player)
-        for (textureId, timeObserver) in timeObserverIdDict where textureId != currentPlayerKey {
+        // Remove every observer, the current player's too: setupUpdateListener adds a
+        // fresh one, and an observer left registered here could never be removed later.
+        for (textureId, timeObserver) in timeObserverIdDict {
             if let playerToRemoveListener = players[textureId] {
                 playerToRemoveListener.player.removeTimeObserver(timeObserver)
             }
@@ -232,6 +236,25 @@ extension BetterPlayerPlugin {
             applyBufferingConfiguration(call.arguments as? [String: Any], to: player)
             onPlayerSetup(player, result: result)
             return
+        }
+
+        // Cache methods are global: they are invoked without a textureId, so they
+        // must be handled before the player lookup below.
+        switch call.method {
+        case "clearCache":
+            cacheManager.clearCache()
+            result(nil)
+            return
+        case "preCache":
+            preCache(call.arguments as? [String: Any] ?? [:])
+            result(nil)
+            return
+        case "stopPreCache":
+            stopPreCache(call.arguments as? [String: Any] ?? [:])
+            result(nil)
+            return
+        default:
+            break
         }
 
         guard let argsMap = call.arguments as? [String: Any], let textureId = (argsMap["textureId"] as? NSNumber)?.int64Value, let player = players[textureId] else {
@@ -317,6 +340,10 @@ extension BetterPlayerPlugin {
             let height = (argsMap["height"] as? NSNumber)?.doubleValue ?? 0
             player.enablePictureInPicture(CGRect(x: left, y: top, width: width, height: height))
             result(nil)
+        case "setAutomaticPictureInPicture":
+            let enabled = (argsMap["enabled"] as? NSNumber)?.boolValue ?? false
+            player.setAllowsAutomaticPictureInPicture(enabled)
+            result(nil)
         case "isPictureInPictureSupported":
             if #available(iOS 9.0, *), AVPictureInPictureController.isPictureInPictureSupported() {
                 result(NSNumber(value: true)); return
@@ -332,36 +359,6 @@ extension BetterPlayerPlugin {
         case "setMixWithOthers":
             let mix = (argsMap["mixWithOthers"] as? NSNumber)?.boolValue ?? false
             player.setMixWithOthers(mix)
-            result(nil)
-        case "preCache":
-            let dataSource = argsMap["dataSource"] as? [String: Any] ?? [:]
-            let urlArg = dataSource["uri"] as? String
-            let cacheKey = dataSource["cacheKey"] as? String
-            let headers = dataSource["headers"] as? [String: Any] ?? [:]
-            let maxCacheSize = dataSource["maxCacheSize"] as? NSNumber
-            let videoExtension = dataSource["videoExtension"] as? String
-            if let urlArg = urlArg, let url = URL(string: urlArg) {
-                if cacheManager.isPreCacheSupported(url: url, videoExtension: videoExtension) {
-                    cacheManager.setMaxCacheSize(maxCacheSize)
-                    cacheManager.preCacheURL(url, cacheKey: cacheKey, videoExtension: videoExtension, withHeaders: headers as NSDictionary as! [NSObject: AnyObject]) { _ in }
-                } else {
-                    NSLog("Pre cache is not supported for given data source.")
-                }
-            }
-            result(nil)
-        case "clearCache":
-            cacheManager.clearCache(); result(nil)
-        case "stopPreCache":
-            let urlArg = argsMap["url"] as? String
-            let cacheKey = argsMap["cacheKey"] as? String
-            let videoExtension = argsMap["videoExtension"] as? String
-            if let urlArg = urlArg, let url = URL(string: urlArg) {
-                if cacheManager.isPreCacheSupported(url: url, videoExtension: videoExtension) {
-                    cacheManager.stopPreCache(url, cacheKey: cacheKey) { _ in }
-                } else {
-                    NSLog("Stop pre cache is not supported for given data source.")
-                }
-            }
             result(nil)
         case "setAspectRatio":
             guard let aspectRatioValue = argsMap["ratio"] as? String else {
@@ -387,5 +384,35 @@ extension BetterPlayerPlugin {
 
     public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
         disposeAllPlayers()
+    }
+
+    private func preCache(_ argsMap: [String: Any]) {
+        let dataSource = argsMap["dataSource"] as? [String: Any] ?? [:]
+        let urlArg = dataSource["uri"] as? String
+        let cacheKey = dataSource["cacheKey"] as? String
+        let headers = dataSource["headers"] as? [String: Any] ?? [:]
+        let maxCacheSize = dataSource["maxCacheSize"] as? NSNumber
+        let videoExtension = dataSource["videoExtension"] as? String
+        if let urlArg = urlArg, let url = URL(string: urlArg) {
+            if cacheManager.isPreCacheSupported(url: url, videoExtension: videoExtension) {
+                cacheManager.setMaxCacheSize(maxCacheSize)
+                cacheManager.preCacheURL(url, cacheKey: cacheKey, videoExtension: videoExtension, withHeaders: headers as NSDictionary as! [NSObject: AnyObject]) { _ in }
+            } else {
+                NSLog("Pre cache is not supported for given data source.")
+            }
+        }
+    }
+
+    private func stopPreCache(_ argsMap: [String: Any]) {
+        let urlArg = argsMap["url"] as? String
+        let cacheKey = argsMap["cacheKey"] as? String
+        let videoExtension = argsMap["videoExtension"] as? String
+        if let urlArg = urlArg, let url = URL(string: urlArg) {
+            if cacheManager.isPreCacheSupported(url: url, videoExtension: videoExtension) {
+                cacheManager.stopPreCache(url, cacheKey: cacheKey) { _ in }
+            } else {
+                NSLog("Stop pre cache is not supported for given data source.")
+            }
+        }
     }
 }

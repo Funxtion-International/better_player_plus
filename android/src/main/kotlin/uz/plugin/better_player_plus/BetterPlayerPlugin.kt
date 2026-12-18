@@ -1,7 +1,7 @@
 // Copyright 2017 The Chromium Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
-package uz.shs.better_player_plus
+package uz.plugin.better_player_plus
 
 import android.app.Activity
 import android.app.PictureInPictureParams
@@ -15,7 +15,7 @@ import android.util.LongSparseArray
 import android.util.Rational
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
-import uz.shs.better_player_plus.BetterPlayerCache.releaseCache
+import uz.plugin.better_player_plus.BetterPlayerCache.releaseCache
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
@@ -461,8 +461,9 @@ class BetterPlayerPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
 
     private fun enablePictureInPicture(player: BetterPlayer) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val currentActivity = activity ?: return
             player.setupMediaSession(flutterState!!.applicationContext)
-            activity!!.enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(
+            currentActivity.enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(
                 Rational(16, 9)
             ).build())
             startPictureInPictureListenerTimer(player)
@@ -472,7 +473,7 @@ class BetterPlayerPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
 
     private fun disablePictureInPicture(player: BetterPlayer) {
         stopPipHandler()
-        activity!!.moveTaskToBack(false)
+        activity?.moveTaskToBack(false)
         player.onPictureInPictureStatusChanged(false)
         player.disposeMediaSession()
     }
@@ -480,7 +481,8 @@ class BetterPlayerPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
     private fun startPictureInPictureListenerTimer(player: BetterPlayer) {
         pipHandler = Handler(Looper.getMainLooper())
         pipRunnable = Runnable {
-            if (activity!!.isInPictureInPictureMode) {
+            val currentActivity = activity
+            if (currentActivity != null && currentActivity.isInPictureInPictureMode) {
                 pipHandler!!.postDelayed(pipRunnable!!, 100)
             } else {
                 player.onPictureInPictureStatusChanged(false)

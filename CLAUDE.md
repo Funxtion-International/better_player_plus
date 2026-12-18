@@ -6,7 +6,7 @@
 
 - **Dart Plugin (`lib/`)**: Public API, player controllers (`BetterPlayerController`), configuration objects, UI components, subtitles, and notification listeners.
 - **Android Plugin (`android/`)**:
-  - Namespace: `uz.shs.better_player_plus`
+  - Namespace: `uz.plugin.better_player_plus`
   - Engine: AndroidX Media3 (`1.11.0`)
   - Target/Compile SDK: `compileSdk = 36`, `minSdk = 24`
   - Compatibility: Java 17 (`sourceCompatibility` & `targetCompatibility = JavaVersion.VERSION_17`, `JvmTarget.JVM_17`)
@@ -14,8 +14,8 @@
 - **iOS Plugin (`ios/`)**:
   - Engine: Native AVPlayer, AVPlayerViewController, AVPlayerItem
   - Written in: Swift (`ios/better_player_plus/Sources/better_player_plus/`)
-  - Podspec: `ios/better_player_plus.podspec`
-  - Third-party: `Cache ~> 6.0.0`
+  - Swift Package Manager only (no CocoaPods): `ios/better_player_plus/Package.swift`
+  - Third-party: `Cache` 6.x (`"6.0.0"..<"7.0.0"`)
 - **Example App (`example/`)**:
   - Showcase application demonstrating player configurations, playlists, caching, and custom controls.
 
@@ -23,12 +23,11 @@
 
 ## ⚠️ Critical Non-Negotiable Rules
 
-### 1. Synchronized 3-File Versioning
-Whenever the plugin version changes, you **MUST** update all 3 files to the exact same version string, and document the changes in `CHANGELOG.md`:
+### 1. Synchronized 2-File Versioning
+Whenever the plugin version changes, you **MUST** update both files to the exact same version string, and document the changes in `CHANGELOG.md`:
 1. `pubspec.yaml` -> `version: X.Y.Z`
 2. `android/build.gradle.kts` -> `version = "X.Y.Z"`
-3. `ios/better_player_plus.podspec` -> `s.version = 'X.Y.Z'`
-4. `CHANGELOG.md` -> Add `## X.Y.Z` section detailing the changes.
+3. `CHANGELOG.md` -> Add `## X.Y.Z` section detailing the changes.
 
 *Verification command*: `bash .claude/hooks/check-versions.sh`
 

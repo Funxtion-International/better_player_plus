@@ -35,10 +35,17 @@ public class BetterPlayer: NSObject, FlutterPlatformView, FlutterStreamHandler, 
     private weak var previousPlayerView: UIView?
 
     public var pictureInPicture: Bool = false
+    /// Whether iOS may start PiP on its own when the app goes to the background.
+    /// Dart sets it from `BetterPlayerControlsConfiguration.enablePip`. Off until
+    /// then, so an app with PiP disabled never gets it, not even briefly.
+    private var allowsAutomaticPictureInPicture: Bool = false
     public var observersAdded: Bool = false
     private weak var observedItem: AVPlayerItem?
     public var stalledCount: Int = 0
     public var isStalledCheckStarted: Bool = false
+    /// Resume attempts with a full buffer in the current stall (separate from
+    /// `stalledCount`, which counts seconds of waiting for data).
+    private var resumeAttempts: Int = 0
     public var playerRate: Float = 1.0
     public var overriddenDuration: Int = 0
     public var preferredForwardBufferDuration: TimeInterval = 0
@@ -87,7 +94,11 @@ public class BetterPlayer: NSObject, FlutterPlatformView, FlutterStreamHandler, 
         // fullscreen destroys that route's platform view without calling view()
         // again, so without this hook PiP would stay armed against a dead layer and
         // backgrounding from there would produce a black or frozen PiP window.
-        playerView.onWindowChanged = { [weak self] in self?.armPictureInPicture() }
+        playerView.onWindowChanged = { [weak self] in
+            self?.armPictureInPicture()
+            self?.finishRestoreIfOnScreen()
+        }
+        playerView.onLayout = { [weak self] in self?.finishRestoreIfOnScreen() }
         // Arm PiP up front rather than on the PiP button press: that is what lets
         // iOS move playback into a PiP window when the app is backgrounded — see
         // armPictureInPicture().
@@ -279,26 +290,55 @@ public class BetterPlayer: NSObject, FlutterPlatformView, FlutterStreamHandler, 
         startStalledCheck()
     }
 
+    /// How many times playback is resumed while the buffer is full but AVPlayer
+    /// still stays stopped. After that it is treated as an external pause.
+    private static let maxResumeAttemptsWithFullBuffer = 3
+
     private func startStalledCheck() {
-        guard isPlaying else {
-            isStalledCheckStarted = false
+        guard isPlaying, let currentItem = player.currentItem else {
+            endStalledCheck()
             return
         }
-        if let currentItem = player.currentItem {
-            if currentItem.isPlaybackLikelyToKeepUp || (availableDuration() - CMTimeGetSeconds(currentItem.currentTime())) > 10.0 {
-                play()
-            } else {
-                stalledCount += 1
-                if stalledCount > 60 {
-                    if let eventSink = eventSink {
-                        let error = FlutterError(code: "VideoError", message: "Failed to load video: playback stalled", details: nil)
-                        eventSink(error)
-                    }
-                    return
-                }
-                perform(#selector(startStalledCheckObjC), with: nil, afterDelay: 1)
-            }
+        // Playback is running again: the stall is over.
+        if player.timeControlStatus == .playing {
+            endStalledCheck()
+            return
         }
+        if currentItem.isPlaybackLikelyToKeepUp || (availableDuration() - CMTimeGetSeconds(currentItem.currentTime())) > 10.0 {
+            // The buffer is full but AVPlayer is still stopped, e.g. after
+            // returning from PiP or an audio session interruption. Do not call
+            // `play()` here: it reset the stall state, AVPlayer set the rate back
+            // to 0 right away, and the `rate` observer and `play()` kept calling
+            // each other on the main thread, which froze the app. Retry with a
+            // delay and a limit instead.
+            resumeAttempts += 1
+            if resumeAttempts > Self.maxResumeAttemptsWithFullBuffer {
+                endStalledCheck()
+                isPlaying = false
+                player.pause()
+                eventSink?(["event": "pause"])
+                return
+            }
+            applyPlayerRate()
+            perform(#selector(startStalledCheckObjC), with: nil, afterDelay: 1)
+        } else {
+            stalledCount += 1
+            if stalledCount > 60 {
+                if let eventSink = eventSink {
+                    let error = FlutterError(code: "VideoError", message: "Failed to load video: playback stalled", details: nil)
+                    eventSink(error)
+                }
+                return
+            }
+            perform(#selector(startStalledCheckObjC), with: nil, afterDelay: 1)
+        }
+    }
+
+    private func endStalledCheck() {
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(startStalledCheckObjC), object: nil)
+        isStalledCheckStarted = false
+        stalledCount = 0
+        resumeAttempts = 0
     }
 
     @objc private func startStalledCheckObjC() { startStalledCheck() }
@@ -450,6 +490,7 @@ public class BetterPlayer: NSObject, FlutterPlatformView, FlutterStreamHandler, 
 
     public func play() {
         stalledCount = 0
+        resumeAttempts = 0
         isStalledCheckStarted = false
         isPlaying = true
         armPictureInPicture()
@@ -460,6 +501,7 @@ public class BetterPlayer: NSObject, FlutterPlatformView, FlutterStreamHandler, 
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(startStalledCheckObjC), object: nil)
         isStalledCheckStarted = false
         stalledCount = 0
+        resumeAttempts = 0
         isPlaying = false
         updatePlayingState()
     }
@@ -539,6 +581,54 @@ public class BetterPlayer: NSObject, FlutterPlatformView, FlutterStreamHandler, 
         restoreUIOnPipStop = nil
     }
 
+    private static let restoreTimeout: TimeInterval = 1
+    private static let restoreStabilityDelay: TimeInterval = 0.05
+    private var restoreDeadline: DispatchWorkItem?
+    private var restoreStabilityCheck: DispatchWorkItem?
+
+    /// The frame iOS animates the window back onto: that of the layer the controller plays from, once
+    /// its view is on screen. Any other player view would be the wrong target.
+    private var restoreTargetFrame: CGRect? {
+        guard let view = pipController?.playerLayer.delegate as? UIView, view.window != nil, !view.bounds.isEmpty else {
+            return nil
+        }
+
+        return view.convert(view.bounds, to: nil)
+    }
+
+    /// iOS follows the layer while it animates the window back, so the restore is only finished once
+    /// that frame has held still: handing it a frame still growing makes the window shrink, then grow.
+    private func finishRestoreIfOnScreen() {
+        guard restoreUIOnPipStop != nil, let frame = restoreTargetFrame else { return }
+
+        restoreStabilityCheck?.cancel()
+        let check = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+
+            // A frame can move without laying the view out again, so the check re-arms itself.
+            guard self.restoreTargetFrame == frame else {
+                self.finishRestoreIfOnScreen()
+                return
+            }
+
+            self.finishRestore(restored: true)
+        }
+        restoreStabilityCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.restoreStabilityDelay, execute: check)
+    }
+
+    /// `restored` tells iOS whether the layer is on screen to land on; it flies the window onto nothing
+    /// when told so wrongly.
+    private func finishRestore(restored: Bool) {
+        guard restoreUIOnPipStop != nil else { return }
+
+        restoreDeadline?.cancel()
+        restoreDeadline = nil
+        restoreStabilityCheck?.cancel()
+        restoreStabilityCheck = nil
+        setRestoreUserInterfaceForPIPStopCompletionHandler(restored)
+    }
+
     /// The AVPlayerLayer that is actually on screen.
     ///
     /// The iOS side of this plugin is a platform view — `BetterPlayerView` has
@@ -551,6 +641,17 @@ public class BetterPlayer: NSObject, FlutterPlatformView, FlutterStreamHandler, 
         let candidates = [playerView, previousPlayerView].compactMap(\.self)
         let onScreen = candidates.first { $0.window != nil }
         return ((onScreen ?? candidates.first)?.layer) as? AVPlayerLayer
+    }
+
+    /// Allows or forbids iOS to start PiP automatically when the app goes to the
+    /// background (`canStartPictureInPictureAutomaticallyFromInline`).
+    public func setAllowsAutomaticPictureInPicture(_ allowed: Bool) {
+        allowsAutomaticPictureInPicture = allowed
+        if allowed {
+            if isPlaying { armPictureInPicture() }
+        } else if #available(iOS 14.2, *) {
+            pipController?.canStartPictureInPictureAutomaticallyFromInline = false
+        }
     }
 
     /// Points the PiP controller at the on-screen layer and arms automatic PiP.
@@ -569,7 +670,10 @@ public class BetterPlayer: NSObject, FlutterPlatformView, FlutterStreamHandler, 
     ///   `startPictureInPicture()` from `willResignActive`, so arming late — the
     ///   old code built the controller 0.2s after the button press — can never
     ///   produce background PiP.
-    private func armPictureInPicture() {
+    ///
+    /// `force`: PiP requested explicitly (the PiP button), regardless of automatic PiP.
+    private func armPictureInPicture(force: Bool = false) {
+        guard force || allowsAutomaticPictureInPicture else { return }
         guard AVPictureInPictureController.isPictureInPictureSupported(), let layer = displayLayer else { return }
         // Never swap the controller out from under a live PiP session — that would
         // orphan the window the viewer is watching.
@@ -579,7 +683,7 @@ public class BetterPlayer: NSObject, FlutterPlatformView, FlutterStreamHandler, 
             pipController?.delegate = self
         }
         if #available(iOS 14.2, *) {
-            pipController?.canStartPictureInPictureAutomaticallyFromInline = true
+            pipController?.canStartPictureInPictureAutomaticallyFromInline = allowsAutomaticPictureInPicture
         }
     }
 
@@ -587,7 +691,7 @@ public class BetterPlayer: NSObject, FlutterPlatformView, FlutterStreamHandler, 
         // `frame` is ignored: the layer is the Flutter platform view, so Flutter
         // already owns its geometry. The parameter stays for channel compatibility.
         try? AVAudioSession.sharedInstance().setActive(true)
-        armPictureInPicture()
+        armPictureInPicture(force: true)
         setPictureInPicture(true)
     }
 
@@ -658,8 +762,19 @@ public class BetterPlayer: NSObject, FlutterPlatformView, FlutterStreamHandler, 
     }
 
     public func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+        // A request still pending is settled before the new one takes its place, or iOS waits on it forever.
+        finishRestore(restored: restoreTargetFrame != nil)
         restoreUIOnPipStop = completionHandler
-        setRestoreUserInterfaceForPIPStopCompletionHandler(true)
+        // iOS animates the window back onto the layer it plays from, so the restore waits for that layer
+        // to be on screen; bounded, since iOS keeps the window up until it is told.
+        let deadline = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+
+            self.finishRestore(restored: self.restoreTargetFrame != nil)
+        }
+        restoreDeadline = deadline
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.restoreTimeout, execute: deadline)
+        finishRestoreIfOnScreen()
     }
 
     // MARK: - Audio & Tracks
@@ -707,6 +822,8 @@ public class BetterPlayer: NSObject, FlutterPlatformView, FlutterStreamHandler, 
     }
 
     public func disposeSansEventChannel() {
+        // A pending restore must not outlive the player, or iOS waits on a handler nobody calls.
+        finishRestore(restored: false)
         do {
             clear()
         }

@@ -10,6 +10,7 @@ import 'package:better_player_plus/src/subtitles/better_player_subtitles_factory
 import 'package:better_player_plus/src/video_player/video_player.dart';
 import 'package:better_player_plus/src/video_player/video_player_platform_interface.dart';
 import 'package:collection/collection.dart' show IterableExtension;
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -24,7 +25,7 @@ class BetterPlayerController {
     _betterPlayerControlsConfiguration = betterPlayerConfiguration.controlsConfiguration;
     _eventListeners.add(eventListener);
     if (betterPlayerDataSource != null) {
-      setupDataSource(betterPlayerDataSource);
+      unawaited(setupDataSource(betterPlayerDataSource));
     }
   }
 
@@ -260,6 +261,18 @@ class BetterPlayerController {
       _setupSubtitles();
     }
 
+    // iOS arms automatic Picture in Picture on play. Only allow it when the app
+    // enabled PiP. Not awaited on purpose: the call goes through the same method
+    // channel as the data source, so the native side gets it first, and waiting
+    // here would delay the data source setup.
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      unawaited(
+        videoPlayerController
+            ?.setAutomaticPictureInPicture(enabled: betterPlayerConfiguration.controlsConfiguration.enablePip)
+            .catchError((Object exception) => BetterPlayerUtils.log('Failed to configure automatic PiP: $exception')),
+      );
+    }
+
     ///Process data source
     await _setupDataSource(betterPlayerDataSource);
     await setTrack(BetterPlayerAsmsTrack.defaultTrack());
@@ -273,7 +286,7 @@ class BetterPlayerController {
     );
 
     ///Setup subtitles (none is default)
-    setupSubtitleSource(defaultSubtitle ?? _betterPlayerSubtitlesSourceList.last, sourceInitialize: true);
+    unawaited(setupSubtitleSource(defaultSubtitle ?? _betterPlayerSubtitlesSourceList.last, sourceInitialize: true));
   }
 
   ///Check if given [betterPlayerDataSource] is HLS / DASH-type data source.
@@ -355,11 +368,11 @@ class BetterPlayerController {
   ///Segments are also cached, so same segment won't load twice. Only one
   ///pack of segments can be load at given time.
   Future<void> _loadAsmsSubtitlesSegments(Duration position) async {
+    if (_asmsSegmentsLoading) {
+      return;
+    }
+    _asmsSegmentsLoading = true;
     try {
-      if (_asmsSegmentsLoading) {
-        return;
-      }
-      _asmsSegmentsLoading = true;
       final BetterPlayerSubtitlesSource? source = _betterPlayerSubtitlesSource;
       final Duration loadDurationEnd = Duration(
         milliseconds: position.inMilliseconds + 5 * (_betterPlayerSubtitlesSource?.asmsSegmentsTime ?? 5000),
@@ -392,9 +405,10 @@ class BetterPlayerController {
           _asmsSegmentsLoaded.addAll(segmentsToLoad);
         }
       }
-      _asmsSegmentsLoading = false;
     } on Exception catch (exception) {
       BetterPlayerUtils.log('Load ASMS subtitle segments failed: $exception');
+    } finally {
+      _asmsSegmentsLoading = false;
     }
   }
 
@@ -501,7 +515,7 @@ class BetterPlayerController {
   ///Initializes video based on configuration. Invoke actions which need to be
   ///run on player start.
   Future<void> _initializeVideo() async {
-    unawaited(setLooping(betterPlayerConfiguration.looping));
+    unawaited(setLooping(looping: betterPlayerConfiguration.looping));
     unawaited(updateAspectRatioIOS(betterPlayerConfiguration.aspectRatioIOS ?? AspectRatioTypeIOS.fill));
     if (_videoEventStreamSubscription != null) {
       unawaited(_videoEventStreamSubscription!.cancel());
@@ -590,12 +604,12 @@ class BetterPlayerController {
   }
 
   ///Enables/disables looping (infinity playback) mode.
-  Future<void> setLooping(bool looping) async {
+  Future<void> setLooping({required bool looping}) async {
     if (videoPlayerController == null) {
       throw StateError('The data source has not been initialized');
     }
 
-    await videoPlayerController!.setLooping(looping);
+    await videoPlayerController!.setLooping(looping: looping);
   }
 
   ///Stop video playback.
@@ -710,12 +724,13 @@ class BetterPlayerController {
   }
 
   ///Show or hide controls manually
-  void setControlsVisibility(bool isVisible) {
+  // Public API kept positional to avoid a breaking change for package users.
+  void setControlsVisibility({required bool isVisible}) {
     _controlsVisibilityStreamController.add(isVisible);
   }
 
   ///Enable/disable controls (when enabled = false, controls will be always hidden)
-  void setControlsEnabled(bool enabled) {
+  void setControlsEnabled({required bool enabled}) {
     if (!enabled) {
       _controlsVisibilityStreamController.add(false);
     }
@@ -724,7 +739,7 @@ class BetterPlayerController {
 
   ///Internal method, used to trigger CONTROLS_VISIBLE or CONTROLS_HIDDEN event
   ///once controls state changed.
-  void toggleControlsVisibility(bool isVisible) {
+  void toggleControlsVisibility({required bool isVisible}) {
     _postEvent(
       isVisible
           ? BetterPlayerEvent(BetterPlayerEventType.controlsVisible)
@@ -739,7 +754,8 @@ class BetterPlayerController {
 
   ///Send player event to all listeners.
   void _postEvent(BetterPlayerEvent betterPlayerEvent) {
-    for (final void Function(BetterPlayerEvent)? eventListener in _eventListeners) {
+    // A listener may remove listeners or dispose the controller, which clears them: walk a copy.
+    for (final void Function(BetterPlayerEvent)? eventListener in List.of(_eventListeners)) {
       if (eventListener != null) {
         eventListener(betterPlayerEvent);
       }
@@ -773,7 +789,7 @@ class BetterPlayerController {
         exitFullScreen();
       }
       if (_wasControlsEnabledBeforePiP) {
-        setControlsEnabled(true);
+        setControlsEnabled(enabled: true);
       }
       videoPlayerController?.refresh();
     }
@@ -997,17 +1013,19 @@ class BetterPlayerController {
       _appLifecycleState = appLifecycleState;
       if (appLifecycleState == AppLifecycleState.resumed) {
         if ((_wasPlayingBeforePause ?? false) && _isPlayerVisible) {
-          play();
+          unawaited(play());
         }
       }
       if (appLifecycleState == AppLifecycleState.paused) {
         _wasPlayingBeforePause ??= isPlaying();
-        pause();
+        unawaited(pause());
       }
     }
   }
 
   ///Setup overridden aspect ratio.
+  // Public API method kept to avoid a breaking change for package users.
+  // ignore: use_setters_to_change_properties
   void setOverriddenAspectRatio(double aspectRatio) {
     _overriddenAspectRatio = aspectRatio;
   }
@@ -1048,7 +1066,7 @@ class BetterPlayerController {
     if (isPipSupported) {
       _wasInFullScreenBeforePiP = _isFullScreen;
       _wasControlsEnabledBeforePiP = _controlsEnabled;
-      setControlsEnabled(false);
+      setControlsEnabled(enabled: false);
       if (Platform.isAndroid) {
         _wasInFullScreenBeforePiP = _isFullScreen;
         await videoPlayerController?.enablePictureInPicture(left: 0, top: 0, width: 0, height: 0);
@@ -1093,6 +1111,8 @@ class BetterPlayerController {
   }
 
   ///Set GlobalKey of BetterPlayer. Used in PiP methods called from controls.
+  // Public API method kept to avoid a breaking change for package users.
+  // ignore: use_setters_to_change_properties
   void setBetterPlayerGlobalKey(GlobalKey betterPlayerGlobalKey) {
     _betterPlayerGlobalKey = betterPlayerGlobalKey;
   }
@@ -1139,13 +1159,17 @@ class BetterPlayerController {
         );
       case VideoEventType.bufferingEnd:
         _postEvent(BetterPlayerEvent(BetterPlayerEventType.bufferingEnd));
-      default:
+      case VideoEventType.initialized:
+      case VideoEventType.pipStart:
+      case VideoEventType.pipStop:
+      case VideoEventType.unknown:
         break;
     }
   }
 
   ///Setup controls always visible mode
-  void setControlsAlwaysVisible(bool controlsAlwaysVisible) {
+  // Public API kept positional to avoid a breaking change for package users.
+  void setControlsAlwaysVisible({required bool controlsAlwaysVisible}) {
     _controlsAlwaysVisible = controlsAlwaysVisible;
     _controlsVisibilityStreamController.add(controlsAlwaysVisible);
   }
@@ -1177,12 +1201,13 @@ class BetterPlayerController {
   }
 
   ///Enable or disable audio mixing with other sound within device.
-  void setMixWithOthers(bool mixWithOthers) {
+  // Public API kept positional to avoid a breaking change for package users.
+  void setMixWithOthers({required bool mixWithOthers}) {
     if (videoPlayerController == null) {
       throw StateError('The data source has not been initialized');
     }
 
-    videoPlayerController!.setMixWithOthers(mixWithOthers);
+    videoPlayerController!.setMixWithOthers(mixWithOthers: mixWithOthers);
   }
 
   ///Clear all cached data. Video player controller must be initialized to
@@ -1192,10 +1217,12 @@ class BetterPlayerController {
   ///Build headers map that will be used to setup video player controller. Apply
   ///DRM headers if available.
   Map<String, String?> _getHeaders() {
-    final headers = betterPlayerDataSource!.headers ?? {};
-    if (betterPlayerDataSource?.drmConfiguration?.drmType == BetterPlayerDrmType.token &&
-        betterPlayerDataSource?.drmConfiguration?.token != null) {
-      headers[_authorizationHeader] = betterPlayerDataSource!.drmConfiguration!.token!;
+    // Copy so the DRM token is never written into the caller's (possibly const) map.
+    final headers = <String, String?>{...?betterPlayerDataSource!.headers};
+    final drmConfiguration = betterPlayerDataSource?.drmConfiguration;
+    final token = drmConfiguration?.token;
+    if (drmConfiguration?.drmType == BetterPlayerDrmType.token && token != null) {
+      headers[_authorizationHeader] = token;
     }
     return headers;
   }
@@ -1204,7 +1231,7 @@ class BetterPlayerController {
   ///the requested size, specified in
   ///[BetterPlayerCacheConfiguration.preCacheSize], is downloaded or when the
   ///complete file is downloaded if the file is smaller than the requested size.
-  ///On iOS, the whole file will be downloaded, since [maxCacheFileSize] is
+  ///On iOS, the whole file will be downloaded, since `maxCacheFileSize` is
   ///currently not supported on iOS. On iOS, the video format must be in this
   ///list: https://github.com/sendyhalim/Swime/blob/master/Sources/MimeType.swift
   Future<void> preCache(BetterPlayerDataSource betterPlayerDataSource) {
@@ -1232,6 +1259,8 @@ class BetterPlayerController {
 
   /// Sets the new [betterPlayerControlsConfiguration] instance in the
   /// controller.
+  // Public API method kept to avoid a breaking change for package users.
+  // ignore: use_setters_to_change_properties
   void setBetterPlayerControlsConfiguration(BetterPlayerControlsConfiguration betterPlayerControlsConfiguration) {
     _betterPlayerControlsConfiguration = betterPlayerControlsConfiguration;
   }
@@ -1252,18 +1281,18 @@ class BetterPlayerController {
     }
     if (!_disposed) {
       if (videoPlayerController != null) {
-        pause();
+        unawaited(pause());
         videoPlayerController!.removeListener(_onFullScreenStateChanged);
         videoPlayerController!.removeListener(_onVideoPlayerChanged);
-        videoPlayerController!.dispose();
+        unawaited(videoPlayerController!.dispose());
       }
       _eventListeners.clear();
       _nextVideoTimer?.cancel();
-      _nextVideoTimeStreamController.close();
-      _controlsVisibilityStreamController.close();
-      _videoEventStreamSubscription?.cancel();
+      unawaited(_nextVideoTimeStreamController.close());
+      unawaited(_controlsVisibilityStreamController.close());
+      unawaited(_videoEventStreamSubscription?.cancel());
       _disposed = true;
-      _controllerEventStreamController.close();
+      unawaited(_controllerEventStreamController.close());
 
       ///Delete files async
       for (final file in _tempFiles) {

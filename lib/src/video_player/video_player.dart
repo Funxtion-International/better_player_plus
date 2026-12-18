@@ -78,7 +78,7 @@ class VideoPlayerValue {
 
   /// A description of the error if present.
   ///
-  /// If [hasError] is false this is [null].
+  /// If [hasError] is false this is `null`.
   final String? errorDescription;
 
   /// The [size] of the currently loaded video.
@@ -102,7 +102,7 @@ class VideoPlayerValue {
   /// [errorDescription] should have information about the problem.
   bool get hasError => errorDescription != null;
 
-  /// Returns [size.width] / [size.height] when size is non-null, or `1.0.` when
+  /// Returns `size.width` / `size.height` when size is non-null, or `1.0.` when
   /// size is null or the aspect ratio would be less than or equal to 0.0.
   double get aspectRatio {
     if (size == null) {
@@ -116,7 +116,7 @@ class VideoPlayerValue {
   }
 
   /// Returns a new instance that has the same values as this current instance,
-  /// except for any overrides passed in as arguments to [copyWidth].
+  /// except for any overrides passed in as arguments to `copyWith`.
   VideoPlayerValue copyWith({
     Duration? duration,
     Size? size,
@@ -178,12 +178,10 @@ class VideoPlayerValue {
 /// After [dispose] all further calls are ignored.
 class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
   /// Constructs a [VideoPlayerController] and creates video controller on platform side.
-  new({
-    this.bufferingConfiguration = const BetterPlayerBufferingConfiguration(),
-    bool autoCreate = true,
-  }) : super(VideoPlayerValue(duration: null)) {
+  new({this.bufferingConfiguration = const BetterPlayerBufferingConfiguration(), bool autoCreate = true})
+    : super(VideoPlayerValue(duration: null)) {
     if (autoCreate) {
-      _create();
+      unawaited(_create());
     }
   }
 
@@ -206,7 +204,7 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
   @visibleForTesting
   int? get textureId => _textureId;
 
-  /// Attempts to open the given [dataSource] and load metadata about the video.
+  /// Attempts to open the given `dataSource` and load metadata about the video.
   Future<void> _create() async {
     _textureId = await _videoPlayerPlatform.create(bufferingConfiguration: bufferingConfiguration);
     _creatingCompleter.complete(null);
@@ -226,8 +224,10 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
             size: event.size,
             rotationCorrection: event.rotationCorrection,
           );
-          _initializingCompleter.complete(null);
-          _applyPlayPause();
+          if (!_initializingCompleter.isCompleted) {
+            _initializingCompleter.complete(null);
+          }
+          unawaited(_applyPlayPause());
         case VideoEventType.completed:
           value = value.copyWith(isPlaying: false, position: value.duration);
           _timer?.cancel();
@@ -241,11 +241,11 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
           }
 
         case VideoEventType.play:
-          play();
+          unawaited(play());
         case VideoEventType.pause:
-          pause();
+          unawaited(pause());
         case VideoEventType.seek:
-          seekTo(event.position);
+          unawaited(seekTo(event.position));
         case VideoEventType.pipStart:
           value = value.copyWith(isPip: true);
         case VideoEventType.pipStop:
@@ -260,7 +260,7 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
         final PlatformException e = object;
         value = value.copyWith(errorDescription: e.message);
       } else {
-        value.copyWith(errorDescription: object.toString());
+        value = value.copyWith(errorDescription: object.toString());
       }
       _timer?.cancel();
       if (!_initializingCompleter.isCompleted) {
@@ -430,7 +430,8 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
 
   /// Sets whether or not the video should loop after playing once. See also
   /// [VideoPlayerValue.isLooping].
-  Future<void> setLooping(bool looping) async {
+  // Public API kept positional to avoid a breaking change for package users.
+  Future<void> setLooping({required bool looping}) async {
     value = value.copyWith(isLooping: looping);
     await _applyLooping();
   }
@@ -451,7 +452,7 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
     if (!_created || _isDisposed) {
       return;
     }
-    await _videoPlayerPlatform.setLooping(_textureId, value.isLooping);
+    await _videoPlayerPlatform.setLooping(_textureId, looping: value.isLooping);
   }
 
   Future<void> _applyAspectRatio() async {
@@ -532,10 +533,10 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
     return _videoPlayerPlatform.getAbsolutePosition(_textureId);
   }
 
-  /// Sets the video's current timestamp to be at [moment]. The next
-  /// time the video is played it will resume from the given [moment].
+  /// Sets the video's current timestamp to be at `moment`. The next
+  /// time the video is played it will resume from the given `moment`.
   ///
-  /// If [moment] is outside of the video's full range it will be automatically
+  /// If `moment` is outside of the video's full range it will be automatically
   /// and silently clamped.
   Future<void> seekTo(Duration? position) async {
     _timer?.cancel();
@@ -568,7 +569,7 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
     }
   }
 
-  /// Sets the audio volume of [this].
+  /// Sets the audio volume of `this`.
   ///
   /// [volume] indicates a value between 0.0 (silent) and 1.0 (full volume) on a
   /// linear scale.
@@ -577,7 +578,7 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
     await _applyVolume();
   }
 
-  /// Sets the speed of [this].
+  /// Sets the speed of `this`.
   ///
   /// [speed] indicates a value between 0.0 and 2.0 on a linear scale.
   Future<void> setSpeed(double speed) async {
@@ -591,13 +592,23 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
     }
   }
 
-  /// Sets the video track parameters of [this]
+  /// Sets the video track parameters of `this`
   ///
   /// [width] specifies width of the selected track
   /// [height] specifies height of the selected track
   /// [bitrate] specifies bitrate of the selected track
   Future<void> setTrackParameters(int? width, int? height, int? bitrate) async {
     await _videoPlayerPlatform.setTrackParameters(_textureId, width, height, bitrate);
+  }
+
+  Future<void> setAutomaticPictureInPicture({required bool enabled}) async {
+    if (!_creatingCompleter.isCompleted) {
+      await _creatingCompleter.future;
+    }
+    if (_isDisposed) {
+      return;
+    }
+    await _videoPlayerPlatform.setAutomaticPictureInPicture(_textureId, enabled: enabled);
   }
 
   Future<void> enablePictureInPicture({double? top, double? left, double? width, double? height}) async {
@@ -627,11 +638,12 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
   }
 
   void setAudioTrack(String? name, int? index) {
-    _videoPlayerPlatform.setAudioTrack(_textureId, name, index);
+    unawaited(_videoPlayerPlatform.setAudioTrack(_textureId, name, index));
   }
 
-  void setMixWithOthers(bool mixWithOthers) {
-    _videoPlayerPlatform.setMixWithOthers(_textureId, mixWithOthers);
+  // Public API kept positional to avoid a breaking change for package users.
+  void setMixWithOthers({required bool mixWithOthers}) {
+    unawaited(_videoPlayerPlatform.setMixWithOthers(_textureId, mixWithOthers: mixWithOthers));
   }
 
   static Future<void> clearCache() => _videoPlayerPlatform.clearCache();
@@ -772,7 +784,7 @@ class _VideoScrubberState extends State<_VideoScrubber> {
         final Offset tapPos = box.globalToLocal(globalPosition);
         final double relative = tapPos.dx / box.size.width;
         final Duration position = controller.value.duration! * relative;
-        controller.seekTo(position);
+        unawaited(controller.seekTo(position));
       }
     }
 
@@ -784,7 +796,7 @@ class _VideoScrubberState extends State<_VideoScrubber> {
         }
         _controllerWasPlaying = controller.value.isPlaying;
         if (_controllerWasPlaying) {
-          controller.pause();
+          unawaited(controller.pause());
         }
       },
       onHorizontalDragUpdate: (DragUpdateDetails details) {
@@ -795,7 +807,7 @@ class _VideoScrubberState extends State<_VideoScrubber> {
       },
       onHorizontalDragEnd: (DragEndDetails details) {
         if (_controllerWasPlaying) {
-          controller.play();
+          unawaited(controller.play());
         }
       },
       onTapDown: (TapDownDetails details) {
@@ -937,7 +949,7 @@ class _VideoProgressIndicatorState extends State<VideoProgressIndicator> {
 /// caption.
 ///
 /// Note: in order to have closed captions, you need to specify a
-/// [VideoPlayerController.closedCaptionFile].
+/// `VideoPlayerController.closedCaptionFile`.
 ///
 /// Usage:
 ///
@@ -949,7 +961,7 @@ class _VideoProgressIndicatorState extends State<VideoProgressIndicator> {
 /// ```
 class ClosedCaption extends StatelessWidget {
   /// Creates a a new closed caption, designed to be used with
-  /// [VideoPlayerValue.caption].
+  /// `VideoPlayerValue.caption`.
   ///
   /// If [text] is null, nothing will be displayed.
   const new({super.key, this.text, this.textStyle});

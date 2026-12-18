@@ -1,4 +1,4 @@
-package uz.shs.better_player_plus
+package uz.plugin.better_player_plus
 
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
@@ -15,9 +15,9 @@ import android.os.Looper
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
-import uz.shs.better_player_plus.DataSourceUtils.getUserAgent
-import uz.shs.better_player_plus.DataSourceUtils.isHTTP
-import uz.shs.better_player_plus.DataSourceUtils.getDataSourceFactory
+import uz.plugin.better_player_plus.DataSourceUtils.getUserAgent
+import uz.plugin.better_player_plus.DataSourceUtils.isHTTP
+import uz.plugin.better_player_plus.DataSourceUtils.getDataSourceFactory
 import io.flutter.plugin.common.EventChannel
 import io.flutter.view.TextureRegistry.SurfaceProducer
 import io.flutter.plugin.common.MethodChannel
@@ -386,7 +386,8 @@ internal class BetterPlayer(
             if (lastPathSegment == null) {
                 lastPathSegment = ""
             }
-            type = Util.inferContentTypeForExtension(lastPathSegment.split(".")[1])
+            // substringAfterLast: "stream" (no dot) and "a.b.m3u8" (several dots) must not crash or pick the wrong part.
+            type = Util.inferContentTypeForExtension(lastPathSegment.substringAfterLast('.', ""))
         } else {
             type = when (formatHint) {
                 FORMAT_SS -> C.CONTENT_TYPE_SS
@@ -775,6 +776,11 @@ internal class BetterPlayer(
     }
 
     fun dispose() {
+        // observeForever observers would keep this disposed player alive until the worker finishes.
+        workerObserverMap.forEach { (uuid, observer) ->
+            workManager.getWorkInfoByIdLiveData(uuid).removeObserver(observer)
+        }
+        workerObserverMap.clear()
         disposeMediaSession()
         disposeRemoteNotifications()
         if (isInitialized) {
