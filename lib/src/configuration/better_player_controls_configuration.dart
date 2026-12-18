@@ -58,6 +58,8 @@ class BetterPlayerControlsConfiguration {
     this.backgroundColor = Colors.black,
     this.overflowModalColor = Colors.white,
     this.overflowModalTextColor = Colors.black,
+    this.progressDragStart,
+    this.progressDragEnd,
   });
 
   factory white() => const BetterPlayerControlsConfiguration(
@@ -243,4 +245,10 @@ class BetterPlayerControlsConfiguration {
 
   ///Color of text in bottom modal sheet used for overflow menu items.
   final Color overflowModalTextColor;
+
+  ///Start drag slider function
+  final void Function()? progressDragStart;
+
+  ///End drag slider function
+  final void Function()? progressDragEnd;
 }

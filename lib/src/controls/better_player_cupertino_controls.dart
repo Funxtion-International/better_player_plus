@@ -512,9 +512,13 @@ class _BetterPlayerCupertinoControlsState extends BetterPlayerControlsState<Bett
         _controller,
         _betterPlayerController,
         onDragStart: () {
+          widget.controlsConfiguration.progressDragStart?.call();
           _hideTimer?.cancel();
         },
-        onDragEnd: _startHideTimer,
+        onDragEnd: () {
+          _startHideTimer();
+          widget.controlsConfiguration.progressDragEnd?.call();
+        },
         onTapDown: cancelAndRestartTimer,
         colors: BetterPlayerProgressColors(
           playedColor: _controlsConfiguration.progressBarPlayedColor,
